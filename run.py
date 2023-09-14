@@ -128,16 +128,11 @@ def process_rescal_bernulli(args):
 
             # Add the edge
             edges.append([u, r, v])
-            # Add the weight
-            if len(tokens) > 3:
-                weights.append(float(tokens[3]))
 
     edges = torch.as_tensor(edges, dtype = torch.int, device=torch.device("cpu")).T
-    weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
-    if len(weights) == 0:
-        weights = None
+
     rescal_be = RESCAL_BE(
-        edges=edges, dim=dim, weights=weights, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
+        edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
         device=torch.device(device), verbose=verbose, seed=seed
     )
 

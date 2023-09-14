@@ -5,13 +5,13 @@ import sys
 import random
 
 class RESCAL_BE(torch.nn.Module):
-    def __init__(self,  edges, weights=None, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1,
+    def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1,
                  device=torch.device("cpu"), verbose=False, seed=0):
 
         super(RESCAL_BE, self).__init__()
 
         self.__edges = edges.to(device)
-        self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) if weights is None else weights.to(device)
+        self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         self.__nodes_num = torch.max(self.__edges) + 1
         self.__relations_num = torch.max(self.__edges[1]) + 1
         self.__dim = dim
@@ -34,8 +34,6 @@ class RESCAL_BE(torch.nn.Module):
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
 
-        self.__pdist = torch.nn.PairwiseDistance(p=2)
-
     def __set_seed(self, seed=None): # random seed
 
         if seed is not None:
@@ -51,8 +49,7 @@ class RESCAL_BE(torch.nn.Module):
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # eRe^T
-        temp = torch.matmul(r,e.t()).permute(2,1,0)
-        j = torch.matmul(temp,e.t())
+        j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
 
         # A*log(s/(1-s))
         s = torch.sigmoid(j)
@@ -63,19 +60,17 @@ class RESCAL_BE(torch.nn.Module):
 
         return first_term.sum()
 
-    def get_second_term(self, edges, weights, nodes=None): 
+    def get_second_term(self, edges, nodes=None): 
 
         # Parameters e and R
         r = self.__R 
-        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)  
+        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
-        # eRe^T      
-        temp = torch.matmul(r,e.t()).permute(2,1,0)
-        j = torch.matmul(temp,e.t())
+        # eRe^T
+        j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
 
         # log(1-s)
         ones = torch.ones((self.__batch_size,self.__relations_num,self.__batch_size), dtype=torch.float, device=self.__device)
-        s = torch.sigmoid(j)
         second_term = torch.log(ones-s)
 
         return second_term.sum()
@@ -85,12 +80,12 @@ class RESCAL_BE(torch.nn.Module):
         # loss = - (A*log(s/(1-s)) + log(1-s))
 
         # Compute the first term
-        first_term = self.get_first_term(edges=edges, weights=weights, nodes=nodes)
+        first_term = self.get_first_term(edges=edges,weights=weights, nodes=nodes)
 
         # Compute the second term
-        second_term = self.get_second_term(edges=edges, weights=weights, nodes=nodes)
+        second_term = self.get_second_term(edges=edges, nodes=nodes)
 
-        return -(first_term + second_term)   
+        return -(first_term + second_term)
          
     def learn(self):
 
@@ -102,12 +97,11 @@ class RESCAL_BE(torch.nn.Module):
 
 
     def __multiply_sparse_matrices(self, indexA, valueA, indexB, valueB, n): 
-        indices = [0,2]
-        a = torch.sparse_coo_tensor(indexA[indices], valueA,(n,n))   
+        a = torch.sparse_coo_tensor(indexA, valueA,(n,n))   
         b = torch.sparse_coo_tensor(indexB, valueB,(n,n))  
         c = torch.sparse.mm(a, b)
         c_coos = c.coalesce()
-        return c_coos._indices(), c_coos._values()
+        return c_coos.indices(), c_coos.values()
 
     def __train_one_epoch(self, current_epoch):
 
@@ -144,23 +138,20 @@ class RESCAL_BE(torch.nn.Module):
     def __train_one_batch(self):
 
         self.train()
-        # Gather the batch
         sampled_nodes = torch.multinomial(self.__sampling_weights, self.__batch_size, replacement=False)
         sampled_nodes, _ = torch.sort(sampled_nodes, dim=0)
-        mapping_nodes = {}
-        for i in sampled_nodes:
-            mapping_nodes[int(i)] = len(mapping_nodes)
+        
+        M = torch.sparse_coo_tensor(self.__edges, self.__weights,size=[self.__nodes_num, self.__relations_num, self.__nodes_num]) 
 
-        # Keep only the batch
-        edges_pair = torch.vstack((self.__edges[0],self.__edges[2])).t()
-        mask = torch.tensor([(value[0] in sampled_nodes) and (value[1] in sampled_nodes) for value in edges_pair], dtype=torch.bool)
-        batch_edges = self.__edges[:, mask]  
-        row_batched = [mapping_nodes[int(i)] for i in batch_edges[0]]
-        col_batched = [mapping_nodes[int(i)] for i in batch_edges[2]]
-        batch_edges = torch.vstack((torch.tensor(row_batched),batch_edges[1],torch.tensor(col_batched)))
-        batch_weights = self.__weights[mask]
+        batch_M = torch.index_select(M, 0, sampled_nodes)
+        batch_M = torch.index_select(batch_M, 2, sampled_nodes)
 
-        # Forward pass for the batch
+        # Remapping the correct indices
+        row_indices, relation_indices, col_indices = batch_M.coalesce().indices()
+        batch_weights = batch_M.coalesce().values()
+        batch_edges = torch.stack([row_indices, relation_indices, col_indices], dim=0)
+        print(batch_edges.shape)
+        # Forward pass
         average_batch_loss = self.forward(edges=batch_edges, weights=batch_weights, nodes=sampled_nodes)
 
         return average_batch_loss
