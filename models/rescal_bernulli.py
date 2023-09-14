@@ -74,7 +74,6 @@ class RESCAL_BE(torch.nn.Module):
         j = torch.matmul(temp,e.t())
 
         # log(1-s)
-        s = torch.sigmoid(j)
         ones = torch.ones((self.__batch_size,self.__relations_num,self.__batch_size), dtype=torch.float, device=self.__device)
         s = torch.sigmoid(j)
         second_term = torch.log(ones-s)
