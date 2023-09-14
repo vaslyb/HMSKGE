@@ -70,6 +70,7 @@ class RESCAL_BE(torch.nn.Module):
         j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
 
         # log(1-s)
+        s = torch.sigmoid(j)
         ones = torch.ones((self.__batch_size,self.__relations_num,self.__batch_size), dtype=torch.float, device=self.__device)
         second_term = torch.log(ones-s)
 
