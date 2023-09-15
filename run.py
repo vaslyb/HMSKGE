@@ -50,7 +50,7 @@ def parse_arguments():
     return parser.parse_args()
 
 
-def process_ldm(args):
+def process(args):
 
     dataset_path = args.dataset
     model_path = args.model_path
@@ -64,90 +64,79 @@ def process_ldm(args):
     verbose = args.verbose
 
     edges, weights = [], []
+    
     with open(dataset_path, 'r') as f:
-        for line in f.readlines():
-            tokens = line.strip().split()
-            u, v = int(tokens[0]), int(tokens[1])
-            if v > u:
-                temp = v
-                v = u
-                u = temp
 
-            # Add the edge
-            edges.append([u, v])
-            # Add the weight
-            if len(tokens) > 2:
-                weights.append(float(tokens[2]))
+        if(args.model_type == "ldm"):
 
-    edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
-    weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
+    
+            for line in f.readlines():
+                tokens = line.strip().split()
+                u, v = int(tokens[0]), int(tokens[1])
+                if v > u:
+                    temp = v
+                    v = u
+                    u = temp
 
-    # Run the model
-    ldm = LDM(
-        edges=edges, weights=weights, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
-        device=torch.device(device), verbose=verbose, seed=seed
-    )
+                # Add the edge
+                edges.append([u, v])
+                # Add the weight
+                if len(tokens) > 2:
+                    weights.append(float(tokens[2]))
 
-    # Learn the embeddings
-    ldm.learn()
-    # Save the model
-    ldm.save(path=model_path)
+            edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
+            weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
 
-def process_rescal_bernulli(args):
+            # Run the model
+            ldm = LDM(
+                edges=edges, weights=weights, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
+                device=torch.device(device), verbose=verbose, seed=seed
+            )
 
-    dataset_path = args.dataset
-    model_path = args.model_path
-    dim = args.dim
-    epoch_num = args.epoch_num
-    steps_per_epoch = args.spe
-    batch_size = args.batch_size
-    lr = args.lr
+            # Learn the embeddings
+            ldm.learn()
+            # Save the model
+            ldm.save(path=model_path)
 
-    seed = args.seed
-    verbose = args.verbose
+        elif(args.model_type == "rescal_bernulli"):
 
-    edges, weights = [], []
-    with open(dataset_path, 'r') as f:
-        mapping_entities = {}
-        mapping_relations = {}
+            mapping_entities = {}
+            mapping_relations = {}         
+            for line in f.readlines():
 
-        for line in f.readlines():
+                tokens = line.strip().split()
+                entities = [tokens[0],tokens[2]]
+                relations = [tokens[1]]
 
-            tokens = line.strip().split()
-            entities = [tokens[0],tokens[2]]
-            relations = [tokens[1]]
+                for word in entities:
+                    if word not in mapping_entities:
+                        mapping_entities[word] = len(mapping_entities)
+                for word in relations:
+                    if word not in mapping_relations:
+                        mapping_relations[word] = len(mapping_relations)               
 
-            for word in entities:
-                if word not in mapping_entities:
-                    mapping_entities[word] = len(mapping_entities)
-            for word in relations:
-                 if word not in mapping_relations:
-                    mapping_relations[word] = len(mapping_relations)               
+                u, r, v = int(mapping_entities[tokens[0]]), int(mapping_relations[tokens[1]]), int(mapping_entities[tokens[2]])
 
-            u, r, v = int(mapping_entities[tokens[0]]), int(mapping_relations[tokens[1]]), int(mapping_entities[tokens[2]])
+                # Add the edge
+                edges.append([u, r, v])
+                if len(tokens) > 3:
+                    weights.append(float(tokens[3]))
 
-            # Add the edge
-            edges.append([u, r, v])
+            edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
+            weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
 
-    edges = torch.as_tensor(edges, dtype = torch.int, device=torch.device("cpu")).T
+            rescal_be = RESCAL_BE(
+                edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
+                device=torch.device(device), verbose=verbose, seed=seed
+            )
 
-    rescal_be = RESCAL_BE(
-        edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
-        device=torch.device(device), verbose=verbose, seed=seed
-    )
+            # Run the model
 
-    # Run the model
-
-    # Learn the embeddings
-    rescal_be.learn()
-    # Save the model
-    rescal_be.save(path=model_path)
-
+            # Learn the embeddings
+            rescal_be.learn()
+            # Save the model
+            rescal_be.save(path=model_path)
 
 if __name__ == "__main__":
     args = parse_arguments()
-    if(args.model_type == "ldm"):
-        process_ldm(args)
-    elif(args.model_type == "rescal_bernulli"):
-        process_rescal_bernulli(args)   
-    
+    process(args)    
