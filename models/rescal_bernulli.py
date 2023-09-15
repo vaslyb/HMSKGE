@@ -33,14 +33,6 @@ class RESCAL_BE(torch.nn.Module):
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
 
-    def __set_seed(self, seed=None): # random seed
-
-        if seed is not None:
-            self._seed = seed
-
-        random.seed(self._seed)
-        torch.manual_seed(self._seed)
-
     def get_first_term(self, edges, weights, nodes=None): 
 
         # Parameters e and R
@@ -165,7 +157,7 @@ class RESCAL_BE(torch.nn.Module):
 
     def get_params(self):
 
-        return self.__beta.detach().numpy(), self.__z.detach().numpy()
+        return self.__R.detach().numpy(), self.__e.detach().numpy()
 
     def save(self, path):
 
@@ -197,4 +189,7 @@ class RESCAL_BE(torch.nn.Module):
         with open(path, 'w') as f:
             f.write(f"{self.__nodes_num} {self.__dim}\n")
             for i in range(self.__nodes_num):
-                f.write("{} {}\n".format(i, ' '.join(str(value) for value in self.__z[i, :])))
+                f.write("{} {}\n".format(i, ' '.join(str(value) for value in self.__e[i, :])))
+            for j in range(self.__relations_num):
+                f.write("{} {}\n".format(j, ' '.join(str(value) for value in self.__R[:,j, :])))
+                    
