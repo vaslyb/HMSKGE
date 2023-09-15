@@ -42,12 +42,8 @@ class RESCAL_BE(torch.nn.Module):
         # eRe^T
         j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
 
-        # A*log(s/(1-s))
-        s = torch.sigmoid(j)
-        ones = torch.ones((self.__batch_size,self.__relations_num,self.__batch_size), dtype=torch.float, device=self.__device)
-        total_s = torch.log((ones-s)/s)
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
-        first_term = a*total_s
+        first_term = a*j
 
         return first_term.sum()
 
@@ -60,10 +56,8 @@ class RESCAL_BE(torch.nn.Module):
         # eRe^T
         j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
 
-        # log(1-s)
-        s = torch.sigmoid(j)
-        ones = torch.ones((self.__batch_size,self.__relations_num,self.__batch_size), dtype=torch.float, device=self.__device)
-        second_term = torch.log(ones-s)
+        # log(1+exp(eRe^T))) 
+        second_term = torch.log(1 + torch.exp(j))
 
         return second_term.sum()
 
@@ -77,7 +71,7 @@ class RESCAL_BE(torch.nn.Module):
         # Compute the second term
         second_term = self.get_second_term(edges=edges, nodes=nodes)
 
-        return -(first_term + second_term)
+        return -first_term + second_term
          
     def learn(self):
 
