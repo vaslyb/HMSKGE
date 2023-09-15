@@ -26,7 +26,6 @@ class RESCAL_BE(torch.nn.Module):
         self.__R = torch.nn.Parameter(
             2 * torch.rand(size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
-
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
         self.__batch_size = batch_size if batch_size else self.__nodes_num
@@ -78,7 +77,7 @@ class RESCAL_BE(torch.nn.Module):
 
     def get_neg_likelihood(self, edges, weights, nodes=None):
 
-        # loss = - (A*log(s/(1-s)) + log(1-s))
+        # Loss = - (A*log(s/(1-s)) + log(1-s))
 
         # Compute the first term
         first_term = self.get_first_term(edges=edges,weights=weights, nodes=nodes)
@@ -139,19 +138,19 @@ class RESCAL_BE(torch.nn.Module):
     def __train_one_batch(self):
 
         self.train()
+
+        # Sample nodes
         sampled_nodes = torch.multinomial(self.__sampling_weights, self.__batch_size, replacement=False)
         sampled_nodes, _ = torch.sort(sampled_nodes, dim=0)
         
+        # Get the batch adjacency matrix
         M = torch.sparse_coo_tensor(self.__edges, self.__weights,size=[self.__nodes_num, self.__relations_num, self.__nodes_num]) 
-
         batch_M = torch.index_select(M, 0, sampled_nodes)
         batch_M = torch.index_select(batch_M, 2, sampled_nodes)
-
-        # Remapping the correct indices
         row_indices, relation_indices, col_indices = batch_M.coalesce().indices()
         batch_weights = batch_M.coalesce().values()
         batch_edges = torch.stack([row_indices, relation_indices, col_indices], dim=0)
-        print(batch_edges.shape)
+
         # Forward pass
         average_batch_loss = self.forward(edges=batch_edges, weights=batch_weights, nodes=sampled_nodes)
 
@@ -159,6 +158,7 @@ class RESCAL_BE(torch.nn.Module):
 
     def forward(self, edges, weights, nodes):
 
+        # Compute the negative log-likelihood
         nll = self.get_neg_likelihood(edges=edges, weights=weights, nodes=nodes)
 
         return nll
