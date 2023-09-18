@@ -3,6 +3,7 @@ from argparse import ArgumentParser, RawTextHelpFormatter
 from models.ldm import LDM
 from models.rescal_bernoulli import RESCAL_BE
 from link_prediction.link_prediction import *
+
 # Global control for device
 CUDA = True
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
@@ -146,6 +147,7 @@ def process_train(args):
     rescal_be.learn()
     # Save the model
     rescal_be.save(path=model_path)
+    # Save the embeddings
     rescal_be.save_embs(path=args.embed_path)
 
 def process_eval(args):
@@ -158,14 +160,15 @@ def process_eval(args):
     
         edges_train, _ = graph_to_int(args, args.dataset+"/train.edgelist")
         edges_test, _ = graph_to_int(args, args.dataset+"/test.edgelist")
+
+        # where to store the pickle files
         target_folder = args.test_folder
 
-        lp.read_graph(edges_train,edges_test)
+        lp.read_graph(edges_train, edges_test)
         print("The network has been read!")
         
         lp.prepare_dataset(target_folder)
         print("The test set is ready!")
-
 
     elif args.action == 'predict':
 

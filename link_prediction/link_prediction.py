@@ -29,20 +29,16 @@ class LinkPrediction(GraphBase):
       # Take positive samples
         train_pos_samples = torch.vstack((self.g_train[0],self.g_train[2])).t().tolist()
         test_pos_samples = torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
+     
       # Generate the negative samples
-
         graph_train = nx.Graph()
         graph_train.add_edges_from(train_pos_samples)
         graph_test = nx.Graph()
         graph_test.add_edges_from(test_pos_samples)
-        # non_edges = list(nx.non_edges(graph_train))
-        # np.random.shuffle(non_edges)
         test_set_size = len(graph_test)
-        # print("hello")
 
-        # test_neg_samples = non_edges[:test_set_size]
-
-        non_edges = []
+      # Find the non-edges in the graph
+        test_neg_samples = []
         nodes = len(set(self.g_train[0]+self.g_train[2]))
         count = 0
         for i in range(test_set_size):
@@ -50,15 +46,11 @@ class LinkPrediction(GraphBase):
                 one_ran = random.randrange(nodes)
                 two_ran = random.randrange(nodes)
                 if [one_ran,two_ran] not in test_pos_samples:
-                    non_edges.append([one_ran,two_ran])
+                    test_neg_samples.append([one_ran,two_ran])
                     count += 1
 
-        test_neg_samples = non_edges
-
         # Prepare the positive and negative samples for test set
-
         test_samples = test_pos_samples + test_neg_samples
-
         test_labels = list(map(lambda x : x+ 1, self.g_train[1].tolist())) + [0 for _ in test_neg_samples] 
 
         # Save positive and negative samples for training and test sets
@@ -101,40 +93,6 @@ class LinkPrediction(GraphBase):
 
         return features
 
-    def split_network(self, test_set_ratio, target_folder):
-
-        # Divide the data into training and test sets
-        residual_g, train_pos, train_neg, test_pos, test_neg = self.split_into_training_test_sets(test_set_ratio)
-
-        # Prepare the positive and negative samples for training set
-        train_samples = train_pos + train_neg
-        train_labels = [1 for _ in train_pos] + [0 for _ in train_neg]
-        # Prepare the positive and negative samples for test set
-        test_samples = test_pos + test_neg
-        test_labels = [1 for _ in test_pos] + [0 for _ in test_neg]
-
-        # Check if the target folder exists or not
-        if not os.path.isdir(target_folder):
-            os.mkdir(target_folder)
-
-        # Save the residual network
-        residual_g_save_path = os.path.join(target_folder, self.get_graph_name() + "_residual_noweight.edgelist")
-        nx.write_edgelist(residual_g, residual_g_save_path, data=False)
-
-        nx.set_edge_attributes(residual_g, {edge: {"temp_weight": 1.0} for edge in residual_g.edges()})
-        residual_g_save_path = os.path.join(target_folder, self.get_graph_name() + "_residual.edgelist")
-        nx.write_edgelist(residual_g, residual_g_save_path, data=["temp_weight"])
-
-        residual_g_mat_file_path = os.path.join(target_folder, self.get_graph_name() + "_residual.mat")
-        M = nx.adjacency_matrix(residual_g, nodelist=[str(node) for node in range(residual_g.number_of_nodes())]) * 1.0
-        temp_dict = {'network': M}
-        sio.savemat(file_name=residual_g_mat_file_path, mdict=temp_dict, do_compression=False)
-
-        # Save positive and negative samples for training and test sets
-        save_file_path = os.path.join(target_folder, self.get_graph_name() + "_samples.pkl")
-        with open(save_file_path, 'wb') as f:
-            pickle.dump({'train': {'edges':train_samples, 'labels': train_labels },
-                         'test': {'edges':test_samples, 'labels': test_labels}}, f, pickle.HIGHEST_PROTOCOL)
 
     def read_samples(self, file_path):
 
