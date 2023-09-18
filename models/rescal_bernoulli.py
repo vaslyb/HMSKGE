@@ -81,14 +81,6 @@ class RESCAL_BE(torch.nn.Module):
 
         return self.__loss
 
-
-    def __multiply_sparse_matrices(self, indexA, valueA, indexB, valueB, n): 
-        a = torch.sparse_coo_tensor(indexA, valueA,(n,n))   
-        b = torch.sparse_coo_tensor(indexB, valueB,(n,n))  
-        c = torch.sparse.mm(a, b)
-        c_coos = c.coalesce()
-        return c_coos.indices(), c_coos.values()
-
     def __train_one_epoch(self, current_epoch):
 
         init_time = time.time()
@@ -172,7 +164,6 @@ class RESCAL_BE(torch.nn.Module):
         }
 
         torch.save([kwargs, self.state_dict()], path)
-
         if self.__verbose:
             print(f"\t+ Completed.")
 
@@ -184,6 +175,7 @@ class RESCAL_BE(torch.nn.Module):
             f.write(f"{self.__nodes_num} {self.__dim}\n")
             for i in range(self.__nodes_num):
                 f.write("{} {}\n".format(i, ' '.join(str(value) for value in self.__e[i, :])))
+
             for j in range(self.__relations_num):
                 f.write("{} {}\n".format(j, ' '.join(str(value) for value in self.__R[:,j, :])))
                     
