@@ -2,7 +2,6 @@ import torch
 import math
 import time
 import sys
-import random
 
 class RESCAL_BE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1,
@@ -174,8 +173,7 @@ class RESCAL_BE(torch.nn.Module):
         with open(path, 'w') as f:
             f.write(f"{self.__nodes_num} {self.__dim}\n")
             for i in range(self.__nodes_num):
-                f.write("{} {}\n".format(i, ' '.join(str(value) for value in self.__e[i, :])))
+                f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__e[i, :])))
 
             for j in range(self.__relations_num):
-                f.write("{} {}\n".format(j, ' '.join(str(value) for value in self.__R[:,j, :])))
-                    
+                f.write("{} {}\n".format(j, ' '.join(' '.join(str(item) for item in value.detach().numpy().tolist()) for value in self.__R[:, j, :])))

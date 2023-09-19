@@ -1,6 +1,5 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
-from models.ldm import LDM
 from models.rescal_bernoulli import RESCAL_BE
 from link_prediction.link_prediction import *
 
@@ -64,7 +63,7 @@ def parse_arguments():
     evaluate_split_parser = evaluate_parser.add_parser('prepare')
 
     evaluate_split_parser.add_argument(
-        '--dataset', type=str, required=True, help='Direcotry of the dataset'
+        '--dataset', type=str, required=True, help='Directory of the dataset'
         )
     evaluate_split_parser.add_argument(
         '--test_folder', type=str, default=None, required=False, help='folder path for the pickle files'
@@ -175,16 +174,16 @@ def process_eval(args):
         samples_file_path = args.sample_file
         embedding_file = args.emb
 
-        train_samples, train_labels, test_samples, test_labels = lp.read_samples(samples_file_path)
-        scores = lp.predict(embedding_file_path=embedding_file,
-                            train_samples=train_samples, train_labels=train_labels,
-                            test_samples=test_samples, test_labels=test_labels)
+        test_samples, test_labels = lp.read_samples(samples_file_path)
+        scores = lp.predict(
+            embedding_file_path=embedding_file,
+            test_samples=test_samples, test_labels=test_labels
+            )
 
         if args.output_file is not None:
 
             with open(args.output_file, "w") as fp:
-                for op in ["hadamard", "average", "l1", "l2"]:    
-                    fp.write("{} {}\n".format(op, scores[op]['test'][0]))
+                fp.write("{}\n".format(scores['test'][0]))
         else:
             print(scores)
 
@@ -193,7 +192,7 @@ def process_eval(args):
         input_file_path = args.input_file
         pf = pickle.load(open(input_file_path, 'rb'))
 
-        total_scores = pf #pf[0]
+        total_scores = pf 
 
         for metric in total_scores:
             print("{}: {}".format(metric, total_scores[metric][args.set][0]))
