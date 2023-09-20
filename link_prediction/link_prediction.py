@@ -2,13 +2,11 @@ import networkx as nx
 import numpy as np
 from sklearn.metrics import roc_auc_score, roc_curve
 import os
-from sklearn.utils import shuffle
 import pickle
 import torch
 from graphbase.graphbase import *
 import random
 from sklearn.metrics import roc_auc_score
-from statistics import mean
 
 class LinkPrediction(GraphBase):
 
@@ -20,7 +18,7 @@ class LinkPrediction(GraphBase):
       # Take positive samples
         train_pos_samples = torch.vstack((self.g_train[0],self.g_train[2])).t().tolist()
         test_pos_samples = torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
-     
+
       # Generate the negative samples
         graph_train = nx.Graph()
         graph_train.add_edges_from(train_pos_samples)
@@ -42,17 +40,11 @@ class LinkPrediction(GraphBase):
 
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
-        test_labels_mul = list(map(lambda x : x+ 1, self.g_test[1].tolist())) + [0 for _ in test_neg_samples] 
-        test_labels_bin = list(map(lambda x : (x+ 1)>0, self.g_test[1].tolist())) + [False for _ in test_neg_samples] 
+        test_labels_bin = list(map(lambda x : (x)>0, self.g_test[1].tolist())) + [False for _ in test_neg_samples] 
 
         # Save positive and negative samples for training and test sets
         save_file_path_bin = os.path.join(target_folder, "samples_bin.pkl")
-        save_file_path_mul = os.path.join(target_folder, "samples_mul.pkl")
 
-        with open(save_file_path_mul, 'wb') as f:
-            pickle.dump({
-                         'test': {'edges':test_samples, 'labels': test_labels_mul}
-                         }, f, pickle.HIGHEST_PROTOCOL)
         with open(save_file_path_bin, 'wb') as f:
             pickle.dump({
                          'test': {'edges':test_samples, 'labels': test_labels_bin}
@@ -65,9 +57,9 @@ class LinkPrediction(GraphBase):
             edge = edges[i]
             vec1 = np.asarray(embeddings_entities[str(edge[0])])
             vec2 = np.asarray(embeddings_entities[str(edge[1])])
-            rel = embeddings_relations.values()
-            avg_rel = list(map(mean, zip(*rel)))
-            rel_2d = np.reshape(avg_rel, (2, -1))  
+            rel = embeddings_relations
+            # avg_rel = list(map(mean, zip(*rel)))
+            rel_2d = np.reshape(rel['10'], (2, -1))  
             value = np.matmul(np.matmul( vec1, rel_2d),vec2.T)
             features.append(value)
 

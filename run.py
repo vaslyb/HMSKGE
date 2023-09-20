@@ -90,27 +90,14 @@ def graph_to_int(args, dataset_path): # transform graph to int
     edges, weights = [],[]
 
     if(args.model_type == "rescal_bernoulli"):
-
-        mapping_entities = {}
-        mapping_relations = {}     
-
+  
         with open(dataset_path, 'r') as f:    
             for line in f.readlines():
 
                 tokens = line.strip().split()
                 if(args.triplet==1):
 
-                    entities = [tokens[0],tokens[2]]
-                    relations = [tokens[1]]
-
-                    for word in entities:
-                        if word not in mapping_entities:
-                            mapping_entities[word] = len(mapping_entities)
-                    for word in relations:
-                        if word not in mapping_relations:
-                            mapping_relations[word] = len(mapping_relations)               
-
-                    u, r, v = int(mapping_entities[tokens[0]]), int(mapping_relations[tokens[1]]), int(mapping_entities[tokens[2]])
+                    u, r, v = int(tokens[0]), int(tokens[1]), int(tokens[2])
 
                     # Add the edge
                     edges.append([u, r, v])
@@ -118,12 +105,7 @@ def graph_to_int(args, dataset_path): # transform graph to int
                         weights.append(float(tokens[3]))
                 else:
                     entities = [tokens[0],tokens[1]]
-
-                    for word in entities:
-                        if word not in mapping_entities:
-                            mapping_entities[word] = len(mapping_entities)
-
-                    u, v = int(mapping_entities[tokens[0]]), int(mapping_entities[tokens[1]])
+                    u, v = int(tokens[0]), int(tokens[1])
                     # Add the edge
                     edges.append([u,1,v])
                     if len(tokens) > 2:
@@ -131,7 +113,6 @@ def graph_to_int(args, dataset_path): # transform graph to int
 
         edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
         weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
-        print(edges)       
     return edges, weights
 
 def process_train(args):
@@ -168,8 +149,8 @@ def process_eval(args):
 
     if args.action == "prepare":
     
-        edges_train, _ = graph_to_int(args, args.dataset+"/train.edgelist")
-        edges_test, _ = graph_to_int(args, args.dataset+"/test.edgelist")
+        edges_train, _ = graph_to_int(args, args.dataset+"/train_int_three.edgelist")
+        edges_test, _ = graph_to_int(args, args.dataset+"/test_int_three.edgelist")
 
         # where to store the pickle files
         target_folder = args.test_folder
