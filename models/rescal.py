@@ -2,13 +2,15 @@ import torch
 import math
 import time
 import sys
+import matplotlib.pyplot as plt
+import os
 
-class RESCAL_BE(torch.nn.Module):
+class Rescal(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1,
                  device=torch.device("cpu"), verbose=False, seed=0):
 
-        super(RESCAL_BE, self).__init__()
-
+        super(Rescal, self).__init__()
+        
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         self.__nodes_num = torch.max(self.__edges) + 1
@@ -21,7 +23,6 @@ class RESCAL_BE(torch.nn.Module):
         self.__e = torch.nn.Parameter(
             2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
-
         self.__R = torch.nn.Parameter(
             2 * torch.rand(size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
@@ -74,11 +75,13 @@ class RESCAL_BE(torch.nn.Module):
          
     def learn(self):
 
+        loss = list()
+
         for epoch in range(self.__epoch_num):
 
-            self.__train_one_epoch(current_epoch=epoch)
+            loss.append(float(self.__train_one_epoch(current_epoch=epoch)))
 
-        return self.__loss
+        return loss,self.__loss
 
     def __train_one_epoch(self, current_epoch):
 
@@ -111,6 +114,7 @@ class RESCAL_BE(torch.nn.Module):
 
         if self.__verbose and (current_epoch % 10 == 0 or current_epoch == self.__epoch_num - 1):
             print(f"| Epoch = {current_epoch} | Loss/train: {epoch_loss} | Epoch Elapsed time: {time.time() - init_time}")
+        return epoch_loss
 
     def __train_one_batch(self):
 
@@ -161,6 +165,8 @@ class RESCAL_BE(torch.nn.Module):
             'verbose': self.__verbose,
             'seed': self.__seed
         }
+        if not os.path.exists(path.split("/model.")[0]):
+            os.makedirs(path.split("/model.")[0])
 
         torch.save([kwargs, self.state_dict()], path)
         if self.__verbose:
@@ -177,3 +183,11 @@ class RESCAL_BE(torch.nn.Module):
 
             for j in range(self.__relations_num):
                 f.write("{} {}\n".format(j, ' '.join(' '.join(str(item) for item in value.detach().numpy().tolist()) for value in self.__R[:, j, :])))
+
+    def plot(self,loss_values,plot_path):
+
+        plt.plot(loss_values, label='Training Loss')
+        plt.xlabel('Epoch')
+        plt.ylabel('Loss')
+        plt.legend()
+        plt.savefig(plot_path+'/loss.png')

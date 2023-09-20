@@ -1,6 +1,6 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
-from models.rescal_bernoulli import RESCAL_BE
+from models.rescal import Rescal
 from link_prediction.link_prediction import *
 
 # Global control for device
@@ -18,6 +18,10 @@ def parse_arguments():
 
     parser.add_argument(
         '--model_type', type=str, required=True, help="The model's name"
+    )
+
+    parser.add_argument(
+        '--triplet', type=int, default=1, required=False, help="datatype"
     )
 
     subparsers = parser.add_subparsers(help='the name of the procedure',
@@ -80,52 +84,57 @@ def parse_arguments():
         '--output_file', type=str, default=None, required=False, help='output pickle file path'
         )
 
-    evaluate_predict_parser = evaluate_parser.add_parser('read')
-    evaluate_predict_parser.add_argument(
-        '--input_file', type=str, required=True, help='The input file in pickle file format'
-        )
-    evaluate_predict_parser.add_argument(
-        '--set', type=str, default='testing', required=False, choices=['training', 'testing'], help='Show the scores for testing or training set.'
-        )
-
     return parser.parse_args()
 
 def graph_to_int(args, dataset_path): # transform graph to int   
+    edges, weights = [],[]
 
     if(args.model_type == "rescal_bernoulli"):
 
         mapping_entities = {}
         mapping_relations = {}     
-        edges, weights = [],[]
 
         with open(dataset_path, 'r') as f:    
             for line in f.readlines():
 
                 tokens = line.strip().split()
-                entities = [tokens[0],tokens[2]]
-                relations = [tokens[1]]
+                if(args.triplet==1):
+                    print("hello")
+                    entities = [tokens[0],tokens[2]]
+                    relations = [tokens[1]]
 
-                for word in entities:
-                    if word not in mapping_entities:
-                        mapping_entities[word] = len(mapping_entities)
-                for word in relations:
-                    if word not in mapping_relations:
-                        mapping_relations[word] = len(mapping_relations)               
+                    for word in entities:
+                        if word not in mapping_entities:
+                            mapping_entities[word] = len(mapping_entities)
+                    for word in relations:
+                        if word not in mapping_relations:
+                            mapping_relations[word] = len(mapping_relations)               
 
-                u, r, v = int(mapping_entities[tokens[0]]), int(mapping_relations[tokens[1]]), int(mapping_entities[tokens[2]])
+                    u, r, v = int(mapping_entities[tokens[0]]), int(mapping_relations[tokens[1]]), int(mapping_entities[tokens[2]])
 
-                # Add the edge
-                edges.append([u, r, v])
-                if len(tokens) > 3:
-                    weights.append(float(tokens[3]))
+                    # Add the edge
+                    edges.append([u, r, v])
+                    if len(tokens) > 3:
+                        weights.append(float(tokens[3]))
+                else:
+                    entities = [tokens[0],tokens[1]]
+
+                    for word in entities:
+                        if word not in mapping_entities:
+                            mapping_entities[word] = len(mapping_entities)
+
+                    u, v = int(mapping_entities[tokens[0]]), int(mapping_entities[tokens[1]])
+                    # Add the edge
+                    edges.append([u,1,v])
+                    if len(tokens) > 2:
+                        weights.append(float(tokens[2]))
 
         edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
         weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
-            
+        print(edges)       
     return edges, weights
 
 def process_train(args):
-
     dataset_path = args.dataset
     model_path = args.model_path
     dim = args.dim
@@ -137,17 +146,19 @@ def process_train(args):
     verbose = args.verbose    
     edges, weights = graph_to_int(args, dataset_path)
 
-    rescal_be = RESCAL_BE(
+    rescal = Rescal(
         edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
         device=torch.device(device), verbose=verbose, seed=seed
     )
-
+    loss = list()
     # Learn the embeddings
-    rescal_be.learn()
+    loss, _ = rescal.learn()
+    # Plot the loss
+    rescal.plot(loss,model_path.split("/model.")[0])
     # Save the model
-    rescal_be.save(path=model_path)
+    rescal.save(path=model_path)
     # Save the embeddings
-    rescal_be.save_embs(path=args.embed_path)
+    rescal.save_embs(path=args.embed_path)
 
 def process_eval(args):
 
@@ -186,16 +197,6 @@ def process_eval(args):
                 fp.write("{}\n".format(scores['test'][0]))
         else:
             print(scores)
-
-    elif args.action == 'read':
-
-        input_file_path = args.input_file
-        pf = pickle.load(open(input_file_path, 'rb'))
-
-        total_scores = pf 
-
-        for metric in total_scores:
-            print("{}: {}".format(metric, total_scores[metric][args.set][0]))
 
 if __name__ == "__main__":
     args = parse_arguments()

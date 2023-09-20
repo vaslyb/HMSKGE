@@ -1,19 +1,11 @@
 import networkx as nx
 import numpy as np
 from sklearn.metrics import roc_auc_score, roc_curve
-import sys
 import os
-from sklearn.linear_model import LogisticRegression
-from sklearn import metrics, model_selection, pipeline
-from sklearn.preprocessing import StandardScaler
 from sklearn.utils import shuffle
-from sklearn import preprocessing
-import scipy.io as sio
-from scipy.sparse import csr_matrix
 import pickle
 import torch
 from graphbase.graphbase import *
-from scipy.spatial import distance
 import random
 from sklearn.metrics import roc_auc_score
 from statistics import mean
@@ -51,7 +43,7 @@ class LinkPrediction(GraphBase):
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
         test_labels_mul = list(map(lambda x : x+ 1, self.g_test[1].tolist())) + [0 for _ in test_neg_samples] 
-        test_labels_bin = list(map(lambda x : (x+ 1)>0, self.g_test[1].tolist())) + [0 for _ in test_neg_samples] 
+        test_labels_bin = list(map(lambda x : (x+ 1)>0, self.g_test[1].tolist())) + [False for _ in test_neg_samples] 
 
         # Save positive and negative samples for training and test sets
         save_file_path_bin = os.path.join(target_folder, "samples_bin.pkl")
@@ -65,6 +57,7 @@ class LinkPrediction(GraphBase):
             pickle.dump({
                          'test': {'edges':test_samples, 'labels': test_labels_bin}
                          }, f, pickle.HIGHEST_PROTOCOL)
+            
     def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations):
 
         features = []
@@ -78,11 +71,9 @@ class LinkPrediction(GraphBase):
             value = np.matmul(np.matmul( vec1, rel_2d),vec2.T)
             features.append(value)
 
-
         features = np.asarray(features)
 
         return features
-
 
     def read_samples(self, file_path):
 
@@ -98,7 +89,7 @@ class LinkPrediction(GraphBase):
         embeddings_relations = {}
         with open(embedding_file_path, 'r') as fin:
             # skip the first line
-            num_of_nodes, dim = fin.readline().strip().split()
+            _, dim = fin.readline().strip().split()
             # read the embeddings
             for line in fin.readlines():
                 tokens = line.strip().split()
@@ -116,7 +107,7 @@ class LinkPrediction(GraphBase):
             )
         
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
-
+        print("ROC-AUC result: ",test_roc)
         scores['test'].append(test_roc)
 
         return scores
