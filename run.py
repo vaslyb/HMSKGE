@@ -99,7 +99,7 @@ def graph_to_int(args, dataset_path): # transform graph to int
 
                 tokens = line.strip().split()
                 if(args.triplet==1):
-                    print("hello")
+
                     entities = [tokens[0],tokens[2]]
                     relations = [tokens[1]]
 
