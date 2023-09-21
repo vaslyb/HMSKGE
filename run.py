@@ -86,7 +86,7 @@ def parse_arguments():
 
     return parser.parse_args()
 
-def graph_to_int(args, dataset_path): # transform graph to int   
+def graph_to_list(args, dataset_path): # transform graph to int   
     edges, weights = [],[]
 
     if(args.model_type == "rescal_bernoulli"):
@@ -104,7 +104,6 @@ def graph_to_int(args, dataset_path): # transform graph to int
                     if len(tokens) > 3:
                         weights.append(float(tokens[3]))
                 else:
-                    entities = [tokens[0],tokens[1]]
                     u, v = int(tokens[0]), int(tokens[1])
                     # Add the edge
                     edges.append([u,1,v])
@@ -125,7 +124,7 @@ def process_train(args):
     lr = args.lr
     seed = args.seed
     verbose = args.verbose    
-    edges, weights = graph_to_int(args, dataset_path)
+    edges, _ = graph_to_list(args, dataset_path)
 
     rescal = Rescal(
         edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
@@ -143,14 +142,12 @@ def process_train(args):
 
 def process_eval(args):
 
-    params = {}
-
     lp = LinkPrediction()
 
     if args.action == "prepare":
     
-        edges_train, _ = graph_to_int(args, args.dataset+"/train_int_three.edgelist")
-        edges_test, _ = graph_to_int(args, args.dataset+"/test_int_three.edgelist")
+        edges_train, _ = graph_to_list(args, args.dataset+"/train_zero_int.edgelist")
+        edges_test, _ = graph_to_list(args, args.dataset+"/test_zero_int.edgelist")
 
         # where to store the pickle files
         target_folder = args.test_folder

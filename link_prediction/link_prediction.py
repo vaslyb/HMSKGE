@@ -12,16 +12,16 @@ class LinkPrediction(GraphBase):
 
     def __init__(self):
         GraphBase.__init__(self)
+    
+    def sig(self,x):
+        return 1/(1 + np.exp(-x))
 
     def prepare_dataset(self,target_folder):
 
       # Take positive samples
-        train_pos_samples = torch.vstack((self.g_train[0],self.g_train[2])).t().tolist()
         test_pos_samples = torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
 
       # Generate the negative samples
-        graph_train = nx.Graph()
-        graph_train.add_edges_from(train_pos_samples)
         graph_test = nx.Graph()
         graph_test.add_edges_from(test_pos_samples)
         test_set_size = len(graph_test)
@@ -29,8 +29,8 @@ class LinkPrediction(GraphBase):
       # Find the non-edges in the graph
         test_neg_samples = []
         nodes = max(set(torch.cat((self.g_train[0],self.g_train[2]),dim=0)))
-        count = 0
         for i in range(test_set_size):
+            count = 0 
             while count < test_set_size:
                 one_ran = random.randrange(nodes)
                 two_ran = random.randrange(nodes)
@@ -40,7 +40,7 @@ class LinkPrediction(GraphBase):
 
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
-        test_labels_bin = list(map(lambda x : (x)>0, self.g_test[1].tolist())) + [False for _ in test_neg_samples] 
+        test_labels_bin = [True for _ in test_pos_samples]  + [False for _ in test_neg_samples] 
 
         # Save positive and negative samples for training and test sets
         save_file_path_bin = os.path.join(target_folder, "samples_bin.pkl")
@@ -58,9 +58,8 @@ class LinkPrediction(GraphBase):
             vec1 = np.asarray(embeddings_entities[str(edge[0])])
             vec2 = np.asarray(embeddings_entities[str(edge[1])])
             rel = embeddings_relations
-            # avg_rel = list(map(mean, zip(*rel)))
-            rel_2d = np.reshape(rel['10'], (2, -1))  
-            value = np.matmul(np.matmul( vec1, rel_2d),vec2.T)
+            rel_2d = np.reshape(rel['0'], (2, -1))  
+            value = self.sig(np.matmul(np.matmul(vec1, rel_2d),vec2.T))
             features.append(value)
 
         features = np.asarray(features)
@@ -91,13 +90,11 @@ class LinkPrediction(GraphBase):
                     embeddings_relations[tokens[0]] = [float(v) for v in tokens[1:]]
 
         scores = {'test': []}
-
         test_preds = self.extract_scalar_from_embeddings(
             edges=test_samples,
             embeddings_entities=embeddings_entities,
             embeddings_relations= embeddings_relations
             )
-        
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         print("ROC-AUC result: ",test_roc)
         scores['test'].append(test_roc)

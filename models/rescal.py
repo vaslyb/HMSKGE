@@ -63,7 +63,7 @@ class Rescal(torch.nn.Module):
 
     def get_neg_likelihood(self, edges, weights, nodes=None):
 
-        # Loss = - (A*log(s/(1-s)) + log(1-s))
+        # Loss = - (A*h - log(1 + exp(h)))
 
         # Compute the first term
         first_term = self.get_first_term(edges=edges,weights=weights, nodes=nodes)
