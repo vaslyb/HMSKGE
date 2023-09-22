@@ -19,7 +19,7 @@ class LinkPrediction(GraphBase):
     def prepare_dataset(self, target_folder):
 
       # Take positive samples
-        test_pos_samples = torch.vstack((self.g_train[0],self.g_train[2])).t().tolist()
+        test_pos_samples = torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
 
       # Generate the negative samples
         graph_test = nx.Graph()
@@ -55,13 +55,10 @@ class LinkPrediction(GraphBase):
         features = []
         for i in range(len(edges)):
             edge = edges[i]
-            vec1 = np.asarray(embeddings_entities[str(edge[0])])
-            vec2 = np.asarray(embeddings_entities[str(edge[1])])
-            rel = embeddings_relations
-            rel_2d = np.reshape(rel['0'], (2, -1))  
-            value = self.sig(np.matmul(np.matmul(vec1, rel_2d),vec2.T))
-            features.append(value)
-
+            vec1 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[0])]),dtype=torch.float32)
+            vec2 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[1])]),dtype=torch.float32)
+            result = float(self.sig(torch.einsum('kl,l->k',torch.einsum('j,jkl->kl', vec1, embeddings_relations),vec2.t())))
+            features.append(result)
         features = np.asarray(features)
 
         return features
@@ -74,20 +71,18 @@ class LinkPrediction(GraphBase):
 
             return test_samples, test_labels
 
-    def predict(self, embedding_file_path, test_samples, test_labels):
+    def predict(self, embedding_entity_path, embedding_relation_path, test_samples, test_labels):
 
         embeddings_entities = {}
-        embeddings_relations = {}
-        with open(embedding_file_path, 'r') as fin:
+        embeddings_relations = torch.load(embedding_relation_path)
+
+        with open(embedding_entity_path, 'r') as fin:
             # skip the first line
-            _, dim = fin.readline().strip().split()
+            _, _ = fin.readline().strip().split()
             # read the embeddings
             for line in fin.readlines():
                 tokens = line.strip().split()
-                if(len(tokens)<=(int(dim) + 1)):
-                    embeddings_entities[tokens[0]] = [float(v) for v in tokens[1:]]
-                else:
-                    embeddings_relations[tokens[0]] = [float(v) for v in tokens[1:]]
+                embeddings_entities[tokens[0]] = [float(v) for v in tokens[1:]]
 
         scores = {'test': []}
         test_preds = self.extract_scalar_from_embeddings(

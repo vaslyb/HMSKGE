@@ -4,6 +4,7 @@ import time
 import sys
 import matplotlib.pyplot as plt
 import os
+import numpy as np
 
 class Rescal(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1,
@@ -171,15 +172,14 @@ class Rescal(torch.nn.Module):
         if self.__verbose:
             print(f"\t+ Completed.")
 
-    def save_embs(self, path):
+    def save_embs(self, path_ent, path_rel):
 
-        with open(path, 'w') as f:
+        with open(path_ent, 'w') as f:
             f.write(f"{self.__nodes_num} {self.__dim}\n")
             for i in range(self.__nodes_num):
                 f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__e[i, :])))
-
-            for j in range(self.__relations_num):
-                f.write("{} {}\n".format(j, ' '.join(' '.join(str(item) for item in value.detach().numpy().tolist()) for value in self.__R[:, j, :])))
+        with open(path_rel, 'w') as f:
+            torch.save(self.__R.detach(), path_rel)
 
     def plot(self,loss_values, plot_path):
         

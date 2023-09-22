@@ -128,7 +128,7 @@ def process_train(args):
     # Save the model
     rescal.save(path=save_path)
     # Save the embeddings
-    rescal.save_embs(path=save_path + "/graph.embeddings")
+    rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings")
 
 def process_eval(args):
 
@@ -151,11 +151,12 @@ def process_eval(args):
     elif args.action == 'predict':
 
         samples_file_path = args.directory + "samples_bin.pkl"
-        embedding_file = args.directory + "graph.embeddings"
-
+        embedding_entity = args.directory + "entity.embeddings"
+        embedding_relation = args.directory + "relation.embeddings"
         test_samples, test_labels = lp.read_samples(samples_file_path)
         scores = lp.predict(
-            embedding_file_path=embedding_file,
+            embedding_entity_path=embedding_entity,
+            embedding_relation_path=embedding_relation,
             test_samples=test_samples, test_labels=test_labels
             )
 
