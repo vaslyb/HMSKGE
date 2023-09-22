@@ -14,7 +14,6 @@ class Rescal(torch.nn.Module):
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         self.__nodes_num = torch.max(self.__edges) + 1
-        print(self.__nodes_num)
         self.__relations_num = torch.max(self.__edges[1]) + 1
         self.__dim = dim
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
@@ -91,7 +90,7 @@ class Rescal(torch.nn.Module):
 
         total_batch_loss = 0
         self.__loss.append([])
-        for batch_num in range(self.__steps_per_epoch):
+        for _ in range(self.__steps_per_epoch):
             batch_loss = self.__train_one_batch()
 
             self.__loss[-1].append(batch_loss)
@@ -191,4 +190,4 @@ class Rescal(torch.nn.Module):
         plt.xlabel('Epoch')
         plt.ylabel('Loss')
         plt.legend()
-        plt.savefig(plot_path + 'loss.png')
+        plt.savefig(plot_path + '/loss.png')

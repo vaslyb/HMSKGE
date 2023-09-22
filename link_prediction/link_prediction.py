@@ -19,7 +19,7 @@ class LinkPrediction(GraphBase):
     def prepare_dataset(self, target_folder):
 
       # Take positive samples
-        test_pos_samples = torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
+        test_pos_samples = torch.vstack((self.g_train[0],self.g_train[2])).t().tolist()
 
       # Generate the negative samples
         graph_test = nx.Graph()
