@@ -16,7 +16,7 @@ class LinkPrediction(GraphBase):
     def sig(self,x):
         return 1/(1 + np.exp(-x))
 
-    def prepare_dataset(self,target_folder):
+    def prepare_dataset(self, target_folder):
 
       # Take positive samples
         test_pos_samples = torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
@@ -29,7 +29,7 @@ class LinkPrediction(GraphBase):
       # Find the non-edges in the graph
         test_neg_samples = []
         nodes = max(set(torch.cat((self.g_train[0],self.g_train[2]),dim=0)))
-        for i in range(test_set_size):
+        for _ in range(test_set_size):
             count = 0 
             while count < test_set_size:
                 one_ran = random.randrange(nodes)

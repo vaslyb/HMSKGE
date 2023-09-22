@@ -14,6 +14,7 @@ class Rescal(torch.nn.Module):
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         self.__nodes_num = torch.max(self.__edges) + 1
+        print(self.__nodes_num)
         self.__relations_num = torch.max(self.__edges[1]) + 1
         self.__dim = dim
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
@@ -42,6 +43,7 @@ class Rescal(torch.nn.Module):
         # eRe^T
         j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
 
+        # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         first_term = a*j
 
@@ -165,16 +167,12 @@ class Rescal(torch.nn.Module):
             'verbose': self.__verbose,
             'seed': self.__seed
         }
-        if not os.path.exists(path.split("/model.")[0]):
-            os.makedirs(path.split("/model.")[0])
 
-        torch.save([kwargs, self.state_dict()], path)
+        torch.save([kwargs, self.state_dict()], path+"/model.pt")
         if self.__verbose:
             print(f"\t+ Completed.")
 
-    def save_embs(self, path, format="word2vec"):
-
-        assert format == "word2vec", "Only acceptable format is word2vec."
+    def save_embs(self, path):
 
         with open(path, 'w') as f:
             f.write(f"{self.__nodes_num} {self.__dim}\n")
@@ -184,10 +182,13 @@ class Rescal(torch.nn.Module):
             for j in range(self.__relations_num):
                 f.write("{} {}\n".format(j, ' '.join(' '.join(str(item) for item in value.detach().numpy().tolist()) for value in self.__R[:, j, :])))
 
-    def plot(self,loss_values,plot_path):
-
+    def plot(self,loss_values, plot_path):
+        
+        new_directory = plot_path.split('loss.png')[0]
+        if not os.path.exists(new_directory):
+            os.makedirs(new_directory)       
         plt.plot(loss_values, label='Training Loss')
         plt.xlabel('Epoch')
         plt.ylabel('Loss')
         plt.legend()
-        plt.savefig(plot_path+'/loss.png')
+        plt.savefig(plot_path + 'loss.png')

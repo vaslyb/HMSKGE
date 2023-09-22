@@ -17,7 +17,7 @@ def parse_arguments():
                             formatter_class=RawTextHelpFormatter)
 
     parser.add_argument(
-        '--model_type', type=str, required=True, help="The model's name"
+        '--approximation_type', type=str, required=True, help="The approximation type"
     )
 
     parser.add_argument(
@@ -33,11 +33,8 @@ def parse_arguments():
         '--dataset', type=str, required=True, help='Direcotry of the dataset'
     )
     train_parser.add_argument(
-        '--model_path', type=str, required=True, help='Path to save the model'
-    )
-    train_parser.add_argument(
-        '--embed_path', type=str, required=True, help='Path to save the embeddings'
-    )  
+        '--save_path', type=str, required=True, help='Path to save the model, the embeddings and the plot'
+    ) 
     train_parser.add_argument(
         '--dim', type=int, default=2, required=False, help='Dimension size of the embeddings'
     )
@@ -70,26 +67,19 @@ def parse_arguments():
         '--dataset', type=str, required=True, help='Directory of the dataset'
         )
     evaluate_split_parser.add_argument(
-        '--test_folder', type=str, default=None, required=False, help='folder path for the pickle files'
+        '--save_folder', type=str, default=None, required=False, help='folder path for the pickle files'
         )
 
     evaluate_predict_parser = evaluate_parser.add_parser('predict')
     evaluate_predict_parser.add_argument(
-        '--emb', type=str, required=True, help='Embedding file path'
+        '--directory', type=str, required=True, help='Directory path for saving the embeddings and the results, and loading the dataset'
         )
-    evaluate_predict_parser.add_argument(
-        '--sample_file', type=str, required=True, help='pickle samples file path'
-        )
-    evaluate_predict_parser.add_argument(
-        '--output_file', type=str, default=None, required=False, help='output pickle file path'
-        )
-
     return parser.parse_args()
 
 def graph_to_list(args, dataset_path): # transform graph to int   
     edges, weights = [],[]
 
-    if(args.model_type == "rescal_bernoulli"):
+    if(args.approximation_type == "bernoulli"):
   
         with open(dataset_path, 'r') as f:    
             for line in f.readlines():
@@ -116,7 +106,7 @@ def graph_to_list(args, dataset_path): # transform graph to int
 
 def process_train(args):
     dataset_path = args.dataset
-    model_path = args.model_path
+    save_path = args.save_path
     dim = args.dim
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
@@ -134,11 +124,11 @@ def process_train(args):
     # Learn the embeddings
     loss, _ = rescal.learn()
     # Plot the loss
-    rescal.plot(loss,model_path.split("/model.")[0])
+    rescal.plot(loss,save_path)
     # Save the model
-    rescal.save(path=model_path)
+    rescal.save(path=save_path)
     # Save the embeddings
-    rescal.save_embs(path=args.embed_path)
+    rescal.save_embs(path=save_path + "/graph.embeddings")
 
 def process_eval(args):
 
@@ -146,11 +136,11 @@ def process_eval(args):
 
     if args.action == "prepare":
     
-        edges_train, _ = graph_to_list(args, args.dataset+"/train_zero_int.edgelist")
-        edges_test, _ = graph_to_list(args, args.dataset+"/test_zero_int.edgelist")
+        edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
+        edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
 
         # where to store the pickle files
-        target_folder = args.test_folder
+        target_folder = args.save_folder
 
         lp.read_graph(edges_train, edges_test)
         print("The network has been read!")
@@ -160,8 +150,8 @@ def process_eval(args):
 
     elif args.action == 'predict':
 
-        samples_file_path = args.sample_file
-        embedding_file = args.emb
+        samples_file_path = args.directory + "samples_bin.pkl"
+        embedding_file = args.directory + "graph.embeddings"
 
         test_samples, test_labels = lp.read_samples(samples_file_path)
         scores = lp.predict(
@@ -169,12 +159,8 @@ def process_eval(args):
             test_samples=test_samples, test_labels=test_labels
             )
 
-        if args.output_file is not None:
-
-            with open(args.output_file, "w") as fp:
-                fp.write("{}\n".format(scores['test'][0]))
-        else:
-            print(scores)
+        with open(args.directory+"results.txt", "w") as fp:
+            fp.write("{}\n".format(scores['test'][0]))
 
 if __name__ == "__main__":
     args = parse_arguments()
