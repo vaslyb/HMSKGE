@@ -11,7 +11,6 @@ if (CUDA) and (device == "cuda:0"):
 else:
     torch.set_default_tensor_type('torch.FloatTensor')
 
-
 def parse_arguments():
     parser = ArgumentParser(description="Examples: \n",
                             formatter_class=RawTextHelpFormatter)
@@ -77,31 +76,29 @@ def parse_arguments():
     return parser.parse_args()
 
 def graph_to_list(args, dataset_path): # transform graph to int   
+
     edges, weights = [],[]
+    with open(dataset_path, 'r') as f:    
+        for line in f.readlines():
 
-    if(args.approximation_type == "bernoulli"):
-  
-        with open(dataset_path, 'r') as f:    
-            for line in f.readlines():
+            tokens = line.strip().split()
+            if(args.triplet==1):
 
-                tokens = line.strip().split()
-                if(args.triplet==1):
+                u, r, v = int(tokens[0]), int(tokens[1]), int(tokens[2])
 
-                    u, r, v = int(tokens[0]), int(tokens[1]), int(tokens[2])
+                # Add the edge
+                edges.append([u, r, v])
+                if len(tokens) > 3:
+                    weights.append(float(tokens[3]))
+            else:
+                u, v = int(tokens[0]), int(tokens[1])
+                # Add the edge
+                edges.append([u,1,v])
+                if len(tokens) > 2:
+                    weights.append(float(tokens[2]))
 
-                    # Add the edge
-                    edges.append([u, r, v])
-                    if len(tokens) > 3:
-                        weights.append(float(tokens[3]))
-                else:
-                    u, v = int(tokens[0]), int(tokens[1])
-                    # Add the edge
-                    edges.append([u,1,v])
-                    if len(tokens) > 2:
-                        weights.append(float(tokens[2]))
-
-        edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
-        weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
+    edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
+    weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
     return edges, weights
 
 def process_train(args):

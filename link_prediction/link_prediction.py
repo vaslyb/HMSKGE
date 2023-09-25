@@ -19,27 +19,30 @@ class LinkPrediction(GraphBase):
     def prepare_dataset(self, target_folder):
 
       # Take positive samples
-        test_pos_samples = torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
+        test_pos_samples = self.g_test.t().tolist()
+        #torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
 
       # Generate the negative samples
-        graph_test = nx.Graph()
-        graph_test.add_edges_from(test_pos_samples)
-        test_set_size = len(graph_test)
+        test_set_size = len(test_pos_samples)
 
       # Find the non-edges in the graph
         test_neg_samples = []
-        nodes = max(set(torch.cat((self.g_train[0],self.g_train[2]),dim=0)))
+        nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
+        edges = max(set(self.g_train[1])) + 1
+
         for _ in range(test_set_size):
             count = 0 
             while count < test_set_size:
                 one_ran = random.randrange(nodes)
+                edge_ran = random.randrange(edges)
                 two_ran = random.randrange(nodes)
-                if [one_ran,two_ran] not in test_pos_samples:
-                    test_neg_samples.append([one_ran,two_ran])
+                if [one_ran,edge_ran, two_ran] not in test_pos_samples:
+                    test_neg_samples.append([one_ran,edge_ran,two_ran])
                     count += 1
 
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
+        
         test_labels_bin = [True for _ in test_pos_samples]  + [False for _ in test_neg_samples] 
 
         # Save positive and negative samples for training and test sets
@@ -51,13 +54,12 @@ class LinkPrediction(GraphBase):
                          }, f, pickle.HIGHEST_PROTOCOL)
             
     def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations):
-
-        features = []
+        features = list()
         for i in range(len(edges)):
             edge = edges[i]
             vec1 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[0])]),dtype=torch.float32)
-            vec2 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[1])]),dtype=torch.float32)
-            result = float(self.sig(torch.einsum('kl,l->k',torch.einsum('j,jkl->kl', vec1, embeddings_relations),vec2.t())))
+            vec2 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[2])]),dtype=torch.float32)
+            result = float(self.sig(torch.matmul(torch.einsum('j,jl->l', vec1, embeddings_relations[:,edge[1],:]),vec2.t())))
             features.append(result)
         features = np.asarray(features)
 
@@ -87,8 +89,8 @@ class LinkPrediction(GraphBase):
         scores = {'test': []}
         test_preds = self.extract_scalar_from_embeddings(
             edges=test_samples,
-            embeddings_entities=embeddings_entities,
-            embeddings_relations= embeddings_relations
+            embeddings_entities = embeddings_entities,
+            embeddings_relations = embeddings_relations
             )
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         print("ROC-AUC result: ",test_roc)
