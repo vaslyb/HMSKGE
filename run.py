@@ -114,8 +114,8 @@ def process_train(args):
     edges, _ = graph_to_list(args, dataset_path)
 
     rescal = Rescal(
-        edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch,
-        device=torch.device(device), verbose=verbose, seed=seed
+        edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.approximation_type,
+        device=torch.device(device)
     )
     loss = list()
     # Learn the embeddings

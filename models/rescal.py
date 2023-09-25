@@ -7,8 +7,8 @@ import os
 import numpy as np
 
 class Rescal(torch.nn.Module):
-    def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1,
-                 device=torch.device("cpu"), verbose=False, seed=0):
+    def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
+                 device=torch.device("cpu")):
 
         super(Rescal, self).__init__()
         
@@ -19,8 +19,7 @@ class Rescal(torch.nn.Module):
         self.__dim = dim
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
         self.__device = device
-        self.__seed = seed
-        self.__verbose = verbose
+        self.__approximation_type = approximation
         self.__e = torch.nn.Parameter(
             2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
@@ -34,7 +33,9 @@ class Rescal(torch.nn.Module):
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
 
-    def get_first_term(self, edges, weights, nodes=None): 
+    # Bernoulli implementation
+
+    def get_first_term_bernoulli(self, edges, weights, nodes=None): 
 
         # Parameters e and R
         r = self.__R 
@@ -49,7 +50,7 @@ class Rescal(torch.nn.Module):
 
         return first_term.sum()
 
-    def get_second_term(self, edges, nodes=None): 
+    def get_second_term_bernoulli(self, nodes=None): 
 
         # Parameters e and R
         r = self.__R 
@@ -63,18 +64,58 @@ class Rescal(torch.nn.Module):
 
         return second_term.sum()
 
-    def get_neg_likelihood(self, edges, weights, nodes=None):
+    def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):
 
         # Loss = - (A*h - log(1 + exp(h)))
 
         # Compute the first term
-        first_term = self.get_first_term(edges=edges,weights=weights, nodes=nodes)
+        first_term = self.get_first_term_bernoulli(edges=edges,weights=weights, nodes=nodes)
 
         # Compute the second term
-        second_term = self.get_second_term(edges=edges, nodes=nodes)
+        second_term = self.get_second_term_bernoulli(nodes=nodes)
 
         return -first_term + second_term
-         
+
+    # Poisson Implementation
+
+    def get_first_term_poisson(self, edges, weights, nodes=None): 
+
+        # Parameters e and R
+        r = self.__R 
+        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
+
+        # eRe^T
+        j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
+
+        # A * eRe^T
+        a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
+        first_term = a*j
+
+        return first_term.sum()
+
+    def get_second_term_poisson(self, nodes=None): 
+
+        # Parameters e and R
+        r = self.__R 
+        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
+
+        # exp(eRe^T)
+        second_term = torch.exp(torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t()))
+
+        return second_term.sum()
+
+    def get_neg_likelihood_poisson(self, edges, weights, nodes=None):
+
+        # Loss = - (A*log(exp(eRe^T)) + exp(eRe^T) 
+
+        # Compute the first term
+        first_term = self.get_first_term_poisson(edges=edges, weights=weights, nodes=nodes)
+
+        # Compute the second term
+        second_term = self.get_second_term_poisson(nodes=nodes)
+
+        return -first_term + second_term
+
     def learn(self):
 
         loss = list()
@@ -114,7 +155,7 @@ class Rescal(torch.nn.Module):
             print(f"Epoch loss is {epoch_loss}, stopping training")
             sys.exit(1)
 
-        if self.__verbose and (current_epoch % 10 == 0 or current_epoch == self.__epoch_num - 1):
+        if (current_epoch % 10 == 0 or current_epoch == self.__epoch_num - 1):
             print(f"| Epoch = {current_epoch} | Loss/train: {epoch_loss} | Epoch Elapsed time: {time.time() - init_time}")
         return epoch_loss
 
@@ -142,7 +183,10 @@ class Rescal(torch.nn.Module):
     def forward(self, edges, weights, nodes):
 
         # Compute the negative log-likelihood
-        nll = self.get_neg_likelihood(edges=edges, weights=weights, nodes=nodes)
+        if(self.__approximation_type=="bernoulli"):
+            nll = self.get_neg_likelihood_bernoulli(edges=edges, weights=weights, nodes=nodes)
+        elif(self.__approximation_type=="poisson"):
+            nll = self.get_neg_likelihood_poisson(edges=edges, weights=weights, nodes=nodes)
 
         return nll
 
@@ -152,9 +196,8 @@ class Rescal(torch.nn.Module):
 
     def save(self, path):
 
-        if self.__verbose:
-            print(f"- Model file is saving.")
-            print(f"\t+ Target path: {path}")
+        print(f"- Model file is saving.")
+        print(f"\t+ Target path: {path}")
 
         kwargs = {
             'edges': self.__edges,
@@ -163,14 +206,11 @@ class Rescal(torch.nn.Module):
             'epoch_num': self.__epoch_num,
             'batch_size': self.__batch_size,
             'spe': self.__steps_per_epoch,
-            'device': self.__device,
-            'verbose': self.__verbose,
-            'seed': self.__seed
+            'device': self.__device
         }
 
         torch.save([kwargs, self.state_dict()], path+"/model.pt")
-        if self.__verbose:
-            print(f"\t+ Completed.")
+        print(f"\t+ Completed.")
 
     def save_embs(self, path_ent, path_rel):
 

@@ -20,7 +20,6 @@ class LinkPrediction(GraphBase):
 
       # Take positive samples
         test_pos_samples = self.g_test.t().tolist()
-        #torch.vstack((self.g_test[0],self.g_test[2])).t().tolist()
 
       # Generate the negative samples
         test_set_size = len(test_pos_samples)
@@ -32,14 +31,13 @@ class LinkPrediction(GraphBase):
 
         for _ in range(test_set_size):
             count = 0 
-            while count < test_set_size:
+            while (count==0):
                 one_ran = random.randrange(nodes)
                 edge_ran = random.randrange(edges)
                 two_ran = random.randrange(nodes)
-                if [one_ran,edge_ran, two_ran] not in test_pos_samples:
-                    test_neg_samples.append([one_ran,edge_ran,two_ran])
+                if [one_ran, edge_ran, two_ran] not in test_pos_samples:
+                    test_neg_samples.append([one_ran, edge_ran, two_ran])
                     count += 1
-
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
         
