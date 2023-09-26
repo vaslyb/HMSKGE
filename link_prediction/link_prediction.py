@@ -16,6 +16,10 @@ class LinkPrediction(GraphBase):
     def sig(self,x):
         return 1/(1 + np.exp(-x))
 
+    def create_edge_set(self,triplestore):
+    # Create a set of edges using frozensets for efficient edge existence checking
+        return {frozenset(edge) for edge in map(tuple, triplestore)}
+
     def prepare_dataset(self, target_folder):
 
       # Take positive samples
@@ -28,6 +32,7 @@ class LinkPrediction(GraphBase):
         test_neg_samples = []
         nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
         edges = max(set(self.g_train[1])) + 1
+        existing_edges = self.create_edge_set(test_pos_samples)
 
         for _ in range(test_set_size):
             count = 0 
@@ -35,8 +40,9 @@ class LinkPrediction(GraphBase):
                 one_ran = random.randrange(nodes)
                 edge_ran = random.randrange(edges)
                 two_ran = random.randrange(nodes)
-                if [one_ran, edge_ran, two_ran] not in test_pos_samples:
+                if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
                     test_neg_samples.append([one_ran, edge_ran, two_ran])
+                    existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
                     count += 1
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
