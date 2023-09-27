@@ -106,7 +106,7 @@ class Rescal(torch.nn.Module):
 
     def get_neg_likelihood_poisson(self, edges, weights, nodes=None):
 
-        # Loss = - (A*log(exp(eRe^T)) + exp(eRe^T) 
+        # Loss = - A*eRe^T + exp(eRe^T) 
 
         # Compute the first term
         first_term = self.get_first_term_poisson(edges=edges, weights=weights, nodes=nodes)

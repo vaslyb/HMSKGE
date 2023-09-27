@@ -16,7 +16,7 @@ def parse_arguments():
                             formatter_class=RawTextHelpFormatter)
 
     parser.add_argument(
-        '--approximation_type', type=str, required=True, help="The approximation type"
+        '--prop_func', type=str, required=True, help="The propability function"
     )
 
     parser.add_argument(
@@ -114,7 +114,7 @@ def process_train(args):
     edges, _ = graph_to_list(args, dataset_path)
 
     rescal = Rescal(
-        edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.approximation_type,
+        edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
         device=torch.device(device)
     )
     loss = list()
