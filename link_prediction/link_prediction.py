@@ -13,9 +13,6 @@ class LinkPrediction(GraphBase):
     def __init__(self):
         GraphBase.__init__(self)
     
-    def sig(self,x):
-        return 1/(1 + np.exp(-x))
-
     def create_edge_set(self,triplestore):
     # Create a set of edges using frozensets for efficient edge existence checking
         return {frozenset(edge) for edge in map(tuple, triplestore)}
@@ -63,7 +60,7 @@ class LinkPrediction(GraphBase):
             edge = edges[i]
             vec1 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[0])]),dtype=torch.float32)
             vec2 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[2])]),dtype=torch.float32)
-            result = float(self.sig(torch.matmul(torch.einsum('j,jl->l', vec1, embeddings_relations[:,edge[1],:]),vec2.t())))
+            result = float(torch.sigmoid(torch.matmul(torch.einsum('j,jl->l', vec1, embeddings_relations[:,edge[1],:]),vec2.t())))
             features.append(result)
         features = np.asarray(features)
 
