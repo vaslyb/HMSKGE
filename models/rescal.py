@@ -8,14 +8,18 @@ import numpy as np
 
 class Rescal(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
-                 device=torch.device("cpu")):
+                 device=torch.device("cpu"),max_node=None,max_rel=None):
 
         super(Rescal, self).__init__()
         
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
-        self.__nodes_num = torch.max(self.__edges) + 1
-        self.__relations_num = torch.max(self.__edges[1]) + 1
+        if(max_node is not None):
+            self.__nodes_num = max_node
+            self.__relations_num = max_rel
+        else:
+            self.__nodes_num = torch.max(self.__edges) + 1
+            self.__relations_num = torch.max(self.__edges[1]) + 1
         self.__dim = dim
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
         self.__device = device

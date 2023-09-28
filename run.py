@@ -73,6 +73,36 @@ def parse_arguments():
     evaluate_predict_parser.add_argument(
         '--directory', type=str, required=True, help='Directory path for saving the embeddings and the results, and loading the dataset'
         )
+    
+    fold_parser = subparsers.add_parser('fold')
+
+    fold_parser.add_argument(
+        '--dataset', type=str, required=True, help='Direcotry of the dataset'
+    )
+    fold_parser.add_argument(
+        '--save_path', type=str, required=True, help='Path to save the model, the embeddings and the plot'
+    ) 
+    fold_parser.add_argument(
+        '--dim', type=int, default=2, required=False, help='Dimension size of the embeddings'
+    )
+    fold_parser.add_argument(
+        '--epoch_num', type=int, default=500, required=False, help='Number of epochs'
+    )
+    fold_parser.add_argument(
+        '--spe', type=int, default=10, required=False, help='Number of steps per epoch'
+    )
+    fold_parser.add_argument(
+        '--batch_size', type=int, default=100, required=False, help='Batch size'
+    )
+    fold_parser.add_argument(
+        '--lr', type=float, default=0.1, required=False, help='Learning rate'
+    )
+    fold_parser.add_argument(
+        '--seed', type=int, default=19, required=False, help='Seed value to control the randomization'
+    )
+    fold_parser.add_argument(
+        '--verbose', type=bool, default=1, required=False, help='Verbose'
+    )
     return parser.parse_args()
 
 def graph_to_list(args, dataset_path): # transform graph to int   
@@ -142,7 +172,7 @@ def process_eval(args):
         lp.read_graph(edges_train, edges_test)
         print("The network has been read!")
         
-        lp.prepare_dataset(target_folder)
+        lp.prepare_dataset(target_folder,0)
         print("The test set is ready!")
 
     elif args.action == 'predict':
@@ -154,7 +184,59 @@ def process_eval(args):
         scores = lp.predict(
             embedding_entity_path=embedding_entity,
             embedding_relation_path=embedding_relation,
-            test_samples=test_samples, test_labels=test_labels
+            test_samples=test_samples, test_labels=test_labels,fold=0
+            )
+
+        with open(args.directory+"results.txt", "w") as fp:
+            fp.write("{}\n".format(scores['test'][0]))
+
+def process_fold(args):
+
+    dataset_path = args.dataset
+    save_path = args.save_path
+    dim = args.dim
+    epoch_num = args.epoch_num
+    steps_per_epoch = args.spe
+    batch_size = args.batch_size
+    lr = args.lr
+    seed = args.seed
+    verbose = args.verbose    
+    for num_fold in range(5):
+
+        edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
+        edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
+
+        edges = torch.cat((edges_train,edges_test),dim=1)
+        fold_size = int(len(edges[0])/5)
+        splits = list()
+        for fold in torch.split(edges, fold_size, dim=1):
+            splits.append(fold)
+        edges_train = torch.cat((splits[num_fold%5],splits[(num_fold+1)%5],splits[(num_fold+2)%5],splits[(num_fold+3)%5]),dim=1)
+        edges_test = splits[(num_fold+4)%5]
+        print("fold: ",num_fold)
+        max_node = torch.max(edges)+1
+        max_relation = torch.max(edges[1])+1
+        rescal = Rescal(
+            edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
+            device=torch.device(device),max_node=max_node,max_rel=max_relation
+        )
+        loss = list()
+        # Learn the embeddings
+        loss, _ = rescal.learn()
+
+        embedding_relation, embedding_entity = rescal.get_params()
+
+        lp = LinkPrediction()
+
+        lp.read_graph(edges_train, edges_test)
+        
+        test_samples, test_labels = lp.prepare_dataset(_,1)
+
+        scores = lp.predict(
+            embedding_entity_path=embedding_entity,
+            embedding_relation_path=embedding_relation,
+            test_samples=test_samples, test_labels=test_labels,
+            fold=1
             )
 
         with open(args.directory+"results.txt", "w") as fp:
@@ -164,5 +246,7 @@ if __name__ == "__main__":
     args = parse_arguments()
     if(args.procedure == "train"):
         process_train(args)    
-    else:
+    elif(args.procedure == "evaluate"):
         process_eval(args)
+    else:
+        process_fold(args)
