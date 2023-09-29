@@ -188,7 +188,14 @@ def process_eval(args):
             )
 
         with open(args.directory+"results.txt", "w") as fp:
-            fp.write("{}\n".format(scores['test'][0]))
+            fp.write("{}\n".format(scores['ROC']))
+            fp.write("{}\n".format(scores['MR']))
+            fp.write("{}\n".format(scores['MRR']))
+            fp.write("{}\n".format(scores['HITS@1']))
+            fp.write("{}\n".format(scores['HITS@3']))
+            fp.write("{}\n".format(scores['HITS@10']))
+
+
 
 def process_fold(args):
 

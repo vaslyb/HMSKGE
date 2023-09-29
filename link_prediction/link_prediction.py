@@ -76,6 +76,27 @@ class LinkPrediction(GraphBase):
             test_samples, test_labels = temp['test']['edges'], temp['test']['labels']
 
             return test_samples, test_labels
+    
+    def metrics_rank(self, test_samples, test_labels, embeddings_entities, embeddings_relations):
+
+        pos_test_samples = [test_samples[i] for i in range(len(test_labels)) if test_labels[i]==True]
+        rank1 = list()
+        rank2 = list()
+        embeddings_entities = torch.tensor(list(embeddings_entities.values()),dtype=torch.float32)
+
+        for sample in pos_test_samples:
+            props = torch.matmul(torch.matmul(embeddings_entities, embeddings_relations[:,sample[1],:]),embeddings_entities.t())
+            props = props.detach().numpy()
+            rank1.append(np.where(np.argsort(props[sample[0]])==sample[2])[0][0]+1)
+            rank2.append(np.where(np.argsort(props[sample[2]])==sample[0])[0][0]+1)
+
+        mr = (np.mean(np.asarray(rank1)) + np.mean(np.asarray(rank2)))/2
+        mrr = (np.mean(1/np.asarray(rank1)) + np.mean(1/np.asarray(rank2)))/2
+        hits1 = (np.mean(np.asarray(rank1)<=1) + np.mean(np.asarray(rank2)<=1))/2
+        hits3 = (np.mean(np.asarray(rank1)<=3) + np.mean(np.asarray(rank2)<=3))/2
+        hits10 = (np.mean(np.asarray(rank1)<=10) + np.mean(np.asarray(rank2)<=10))/2
+
+        return mr,mrr,hits1,hits3,hits10
 
     def predict(self, embedding_entity_path, embedding_relation_path, test_samples, test_labels,fold):
         if(fold==0):
@@ -89,21 +110,33 @@ class LinkPrediction(GraphBase):
                 for line in fin.readlines():
                     tokens = line.strip().split()
                     embeddings_entities[tokens[0]] = [float(v) for v in tokens[1:]]
-            print(embeddings_entities)
         else:   
             embeddings_entities = embedding_entity_path
             embeddings_relations = embedding_relation_path
             embeddings_entities = {i: list(sublist) for i, sublist in enumerate(embeddings_entities)}
 
-            print(embeddings_entities)
-        scores = {'test': []}
+        scores = dict()
         test_preds = self.extract_scalar_from_embeddings(
             edges=test_samples,
             embeddings_entities = embeddings_entities,
             embeddings_relations = embeddings_relations
             )
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
+
+        mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)
+
         print("ROC-AUC result: ",test_roc)
-        scores['test'].append(test_roc)
+        print("MR result: ",mr)
+        print("MRR result: ",mrr)
+        print("HITS@1 result: ",hits1)
+        print("HITS@3 result: ",hits3)
+        print("HITS@10 result: ",hits10)
+
+        scores['ROC'] = test_roc
+        scores['MR'] = mr
+        scores['MRR'] = mrr
+        scores['HITS@1'] = hits1
+        scores['HITS@3'] = hits3
+        scores['HITS@10'] = hits10
 
         return scores
