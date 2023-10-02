@@ -46,7 +46,8 @@ class Rescal(torch.nn.Module):
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # eRe^T
-        j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
+        # j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
+        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1)
 
         # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
@@ -61,7 +62,8 @@ class Rescal(torch.nn.Module):
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # eRe^T
-        j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
+        # j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
+        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1)
 
         # log(1+exp(eRe^T))) 
         second_term = torch.log(1 + torch.exp(j))
@@ -89,7 +91,8 @@ class Rescal(torch.nn.Module):
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # eRe^T
-        j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
+        # j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
+        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1)
 
         # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
@@ -104,7 +107,8 @@ class Rescal(torch.nn.Module):
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # exp(eRe^T)
-        second_term = torch.exp(torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t()))
+        # second_term = torch.exp(torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t()))
+        second_term = torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1))
 
         return second_term.sum()
 

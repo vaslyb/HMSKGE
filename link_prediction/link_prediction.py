@@ -43,7 +43,6 @@ class LinkPrediction(GraphBase):
                     count += 1
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
-        
         test_labels = [True for _ in test_pos_samples]  + [False for _ in test_neg_samples] 
 
         if(fold==0):

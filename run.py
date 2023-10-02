@@ -177,7 +177,7 @@ def process_eval(args):
 
     elif args.action == 'predict':
 
-        samples_file_path = args.directory + "samples_bin.pkl"
+        samples_file_path = args.directory + "samples.pkl"
         embedding_entity = args.directory + "entity.embeddings"
         embedding_relation = args.directory + "relation.embeddings"
         test_samples, test_labels = lp.read_samples(samples_file_path)
