@@ -1,4 +1,3 @@
-import networkx as nx
 import numpy as np
 from sklearn.metrics import roc_auc_score, roc_curve
 import os
@@ -41,10 +40,12 @@ class LinkPrediction(GraphBase):
                     test_neg_samples.append([one_ran, edge_ran, two_ran])
                     existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
                     count += 1
+
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
         test_labels = [True for _ in test_pos_samples]  + [False for _ in test_neg_samples] 
 
+        # CV mode or not
         if(fold==0):
             # Save positive and negative samples for training and test sets
             save_file_path_bin = os.path.join(target_folder, "samples.pkl")
@@ -57,6 +58,7 @@ class LinkPrediction(GraphBase):
             return test_samples, test_labels
             
     def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations):
+        # Calculating ei*Rij*ej for each edge
         features = list()
         for i in range(len(edges)):
             edge = edges[i]
@@ -69,15 +71,14 @@ class LinkPrediction(GraphBase):
         return features
 
     def read_samples(self, file_path):
-
+        # Read the samples from the file 
         with open(file_path, 'rb') as f:
             temp = pickle.load(f)
             test_samples, test_labels = temp['test']['edges'], temp['test']['labels']
-
             return test_samples, test_labels
     
     def metrics_rank(self, test_samples, test_labels, embeddings_entities, embeddings_relations):
-
+        # Calculate the metrics of our model for (*,k,j) and for (i,k,*)
         pos_test_samples = [test_samples[i] for i in range(len(test_labels)) if test_labels[i]==True]
         rank1 = list()
         rank2 = list()
@@ -98,6 +99,7 @@ class LinkPrediction(GraphBase):
         return mr,mrr,hits1,hits3,hits10
 
     def predict(self, embedding_entity_path, embedding_relation_path, test_samples, test_labels,fold):
+        # CV mode or not
         if(fold==0):
             embeddings_entities = {}
             embeddings_relations = torch.load(embedding_relation_path)
@@ -114,14 +116,15 @@ class LinkPrediction(GraphBase):
             embeddings_relations = embedding_relation_path
             embeddings_entities = {i: list(sublist) for i, sublist in enumerate(embeddings_entities)}
 
-        scores = dict()
+        # Take the predictions from the model
         test_preds = self.extract_scalar_from_embeddings(
             edges=test_samples,
             embeddings_entities = embeddings_entities,
             embeddings_relations = embeddings_relations
             )
+        
+        # Calculate the metrics of our model
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
-
         mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)
 
         print("ROC-AUC result: ",test_roc)
@@ -131,6 +134,7 @@ class LinkPrediction(GraphBase):
         print("HITS@3 result: ",hits3)
         print("HITS@10 result: ",hits10)
 
+        scores = dict()
         scores['ROC'] = test_roc
         scores['MR'] = mr
         scores['MRR'] = mrr

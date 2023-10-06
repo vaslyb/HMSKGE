@@ -195,8 +195,6 @@ def process_eval(args):
             fp.write("{}\n".format(scores['HITS@3']))
             fp.write("{}\n".format(scores['HITS@10']))
 
-
-
 def process_fold(args):
 
     dataset_path = args.dataset

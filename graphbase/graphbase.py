@@ -1,8 +1,3 @@
-import os
-import networkx as nx
-import matplotlib.pyplot as plt
-from os.path import basename, splitext
-
 class GraphBase:
     def __init__(self):
         self.g_train = None

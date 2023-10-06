@@ -39,90 +39,57 @@ class Rescal(torch.nn.Module):
 
     # Bernoulli implementation
 
-    def get_first_term_bernoulli(self, edges, weights, nodes=None): 
-
+    def get_bernoulli(self, edges, weights, nodes=None): 
         # Parameters e and R
         r = self.__R 
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # eRe^T
-        # j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
         j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1)
-
+        
         # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
-        first_term = a*j
-
-        return first_term.sum()
-
-    def get_second_term_bernoulli(self, nodes=None): 
-
-        # Parameters e and R
-        r = self.__R 
-        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
-
-        # eRe^T
-        # j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
-        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1)
+        first_term = (a*j).sum()
 
         # log(1+exp(eRe^T))) 
-        second_term = torch.log(1 + torch.exp(j))
+        second_term = torch.log(1 + torch.exp(j)).sum()
+        
+        return -first_term + second_term
 
-        return second_term.sum()
 
     def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):
 
         # Loss = - (A*h - log(1 + exp(h)))
+        loss = self.get_bernoulli(edges=edges,weights=weights, nodes=nodes)
 
-        # Compute the first term
-        first_term = self.get_first_term_bernoulli(edges=edges,weights=weights, nodes=nodes)
-
-        # Compute the second term
-        second_term = self.get_second_term_bernoulli(nodes=nodes)
-
-        return -first_term + second_term
+        return loss
 
     # Poisson Implementation
-
-    def get_first_term_poisson(self, edges, weights, nodes=None): 
+    
+    def get_poisson(self, edges, weights, nodes=None):
 
         # Parameters e and R
         r = self.__R 
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # eRe^T
-        # j = torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t())
-        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1)
-
-        # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
-        first_term = a*j
-
-        return first_term.sum()
-
-    def get_second_term_poisson(self, nodes=None): 
-
-        # Parameters e and R
-        r = self.__R 
-        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
+        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
 
         # exp(eRe^T)
-        # second_term = torch.exp(torch.einsum('jkl,li->jki',torch.einsum('ij,jkl->ikl', e, r),e.t()))
-        second_term = torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1))
+        second_term = torch.exp(j).sum()
 
-        return second_term.sum()
+        # A * eRe^T
+        first_term = (a*j).sum()
 
+        return -first_term + second_term
+    
     def get_neg_likelihood_poisson(self, edges, weights, nodes=None):
 
         # Loss = - A*eRe^T + exp(eRe^T) 
-
-        # Compute the first term
-        first_term = self.get_first_term_poisson(edges=edges, weights=weights, nodes=nodes)
-
-        # Compute the second term
-        second_term = self.get_second_term_poisson(nodes=nodes)
-
-        return -first_term + second_term
+        loss = self.get_poisson(edges=edges, weights=weights, nodes=nodes)
+        
+        return loss
 
     def learn(self):
 
