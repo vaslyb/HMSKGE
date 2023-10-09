@@ -62,9 +62,13 @@ class LinkPrediction(GraphBase):
         features = list()
         for i in range(len(edges)):
             edge = edges[i]
-            vec1 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[0])]),dtype=torch.float32)
-            vec2 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[2])]),dtype=torch.float32)
-            result = float(torch.sigmoid(torch.matmul(torch.matmul(vec1.unsqueeze(0), embeddings_relations[:, edge[1], :]).squeeze(0),vec2.t())))
+            if(type(list(embeddings_entities.keys())[0])==str):
+                vec1 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[0])]),dtype=torch.float32)
+                vec2 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[2])]),dtype=torch.float32)
+            else:
+                vec1 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[0])]),dtype=torch.float32)
+                vec2 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[2])]),dtype=torch.float32)
+            result = float(torch.sigmoid(torch.matmul(torch.matmul(vec1.unsqueeze(0).float(), torch.tensor(embeddings_relations[:, edge[1], :]).squeeze(0).float()),vec2.t().float())))
             features.append(result)
         features = np.asarray(features)
 
@@ -85,7 +89,7 @@ class LinkPrediction(GraphBase):
         embeddings_entities = torch.tensor(list(embeddings_entities.values()),dtype=torch.float32)
 
         for sample in pos_test_samples:
-            props = torch.matmul(torch.matmul(embeddings_entities, embeddings_relations[:,sample[1],:]),embeddings_entities.t())
+            props = torch.matmul(torch.matmul(embeddings_entities.float(), torch.tensor(embeddings_relations[:,sample[1],:]).float()).float(),embeddings_entities.t().float())
             props = props.detach().numpy()
             rank1.append(np.where(np.argsort(props[sample[0]])==sample[2])[0][0]+1)
             rank2.append(np.where(np.argsort(props[sample[2]])==sample[0])[0][0]+1)
@@ -115,7 +119,6 @@ class LinkPrediction(GraphBase):
             embeddings_entities = embedding_entity_path
             embeddings_relations = embedding_relation_path
             embeddings_entities = {i: list(sublist) for i, sublist in enumerate(embeddings_entities)}
-
         # Take the predictions from the model
         test_preds = self.extract_scalar_from_embeddings(
             edges=test_samples,

@@ -125,7 +125,6 @@ class Rescal(torch.nn.Module):
 
         # Get the average epoch loss
         epoch_loss = total_batch_loss / float(self.__steps_per_epoch)
-
         if not math.isfinite(epoch_loss):
             print(f"Epoch loss is {epoch_loss}, stopping training")
             sys.exit(1)

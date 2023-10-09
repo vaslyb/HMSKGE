@@ -1,6 +1,8 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
 from models.rescal import Rescal
+from models.rescal_als import als
+from scipy.sparse import coo_matrix
 from link_prediction.link_prediction import *
 
 # Global control for device
@@ -101,12 +103,14 @@ def parse_arguments():
         '--seed', type=int, default=19, required=False, help='Seed value to control the randomization'
     )
     fold_parser.add_argument(
+        '--num_folds', type=int, default=5, required=False, help='The number of folds'
+    )
+    fold_parser.add_argument(
         '--verbose', type=bool, default=1, required=False, help='Verbose'
     )
     return parser.parse_args()
 
-def graph_to_list(args, dataset_path): # transform graph to int   
-
+def graph_to_list(args, dataset_path):
     edges, weights = [],[]
     with open(dataset_path, 'r') as f:    
         for line in f.readlines():
@@ -205,38 +209,84 @@ def process_fold(args):
     batch_size = args.batch_size
     lr = args.lr
     seed = args.seed
-    verbose = args.verbose    
+    verbose = args.verbose 
+    total_scores = dict() 
+    total_scores['ROC'] = 0
+    total_scores['MR'] = 0
+    total_scores['MRR'] = 0
+    total_scores['HITS@1'] = 0
+    total_scores['HITS@3'] = 0
+    total_scores['HITS@10'] = 0
     for num_fold in range(5):
-
+        scores = dict() 
+        # Load the data
         edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
         edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
-
-        edges = torch.cat((edges_train,edges_test),dim=1)
+        edges = torch.cat((edges_train,edges_test),1)
+        # Split the data
         fold_size = int(len(edges[0])/5)
         splits = list()
         for fold in torch.split(edges, fold_size, dim=1):
             splits.append(fold)
         edges_train = torch.cat((splits[num_fold%5],splits[(num_fold+1)%5],splits[(num_fold+2)%5],splits[(num_fold+3)%5]),dim=1)
         edges_test = splits[(num_fold+4)%5]
-        print("fold: ",num_fold)
-        max_node = torch.max(edges)+1
-        max_relation = torch.max(edges[1])+1
-        rescal = Rescal(
-            edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-            device=torch.device(device),max_node=max_node,max_rel=max_relation
-        )
-        loss = list()
-        # Learn the embeddings
-        loss, _ = rescal.learn()
 
-        embedding_relation, embedding_entity = rescal.get_params()
+        print("fold: ",num_fold)
+        if(args.prop_func == "als"):
+            triplets_by_relation = {}
+            for subject, relation, object in edges_train.T:
+                edges_train = edges_train.T
+                if int(relation) not in triplets_by_relation:
+                    triplets_by_relation[int(relation)] = []
+                triplets_by_relation[int(relation)].append((subject, object))
+
+            T = list()
+            for relation, relation_triplets in triplets_by_relation.items():
+                # Extract row indices, column indices, and data for the sparse matrix
+                rows, cols = zip(*relation_triplets)
+                rows = [int(value) for value in rows]
+                cols = [int(value) for value in cols]
+
+                data = [1] * len(rows)  # Assuming all entries are 1, you can modify this based on your data
+
+                # Create the COO sparse matrix
+                coo_sparse_matrix = coo_matrix((data, (rows, cols)), shape=(int(max(max(rows),max(cols))) + 1, int(max(max(rows),max(cols))) + 1))
+
+                # Convert the COO matrix to a sparse Torch tensor
+                sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([coo_sparse_matrix.row, coo_sparse_matrix.col])),
+                                                    torch.tensor(coo_sparse_matrix.data, dtype=torch.float32),
+                                                    coo_sparse_matrix.shape)
+                T.append(sparse_torch)
+
+                embedding_entity, embedding_relation, _, _, _ = als(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+
+                embedding_relation = embedding_relation[0].unsqueeze(1).numpy()
+            
+                embedding_entity = embedding_entity.numpy()
+
+        else:
+            # Initialize the model
+            max_node = torch.max(edges)+1
+            max_relation = torch.max(edges[1])+1
+            rescal = Rescal(
+                edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
+                device=torch.device(device),max_node=max_node,max_rel=max_relation
+            )
+            loss = list()
+            # Learn the embeddings
+            loss, _ = rescal.learn()
+
+            # get the embeddings
+            embedding_relation, embedding_entity = rescal.get_params()
 
         lp = LinkPrediction()
 
         lp.read_graph(edges_train, edges_test)
         
+        # Create test set
         test_samples, test_labels = lp.prepare_dataset(_,1)
 
+        # Make the predictions
         scores = lp.predict(
             embedding_entity_path=embedding_entity,
             embedding_relation_path=embedding_relation,
@@ -244,8 +294,25 @@ def process_fold(args):
             fold=1
             )
 
-        with open(args.directory+"results.txt", "w") as fp:
-            fp.write("{}\n".format(scores['test'][0]))
+        total_scores['ROC'] = scores['ROC'] + total_scores['ROC']
+        total_scores['MR'] = scores['MR'] + total_scores['MR']
+        total_scores['MRR'] = scores['MRR'] + total_scores['MRR']
+        total_scores['HITS@1'] = scores['HITS@1'] + total_scores['HITS@1']
+        total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
+        total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
+
+    total_scores['ROC'] = total_scores['ROC']/5
+    total_scores['MR'] = total_scores['MR']/5
+    total_scores['MRR'] = total_scores['MRR']/5
+    total_scores['HITS@1'] = total_scores['HITS@1']/5
+    total_scores['HITS@3'] = total_scores['HITS@3']/5  
+    total_scores['HITS@10'] = total_scores['HITS@10']/5
+
+    if not os.path.exists(args.save_path):
+        os.makedirs(args.save_path) 
+    # Save the results
+    with open(args.save_path+"results.txt", "w") as fp:
+        fp.write("{}\n".format(total_scores))
 
 if __name__ == "__main__":
     args = parse_arguments()
