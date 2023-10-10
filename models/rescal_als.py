@@ -40,10 +40,9 @@ class RESCAL_ALS():
         rank = self.dim
 
         # ------------- check input ----------------------------------------------
-
         if compute_fit is None:
             if prod(X[0].shape) * len(X) > self._DEF_NO_FIT:
-                self._log.warn('For large tensors automatic computation of fit is disabled by default\nTo compute the fit, call rescal_als with "compute_fit=True" ')
+                self._log.warn('For large tensors automatic computation of fit is disabled by default')
                 compute_fit = False
             else:
                 compute_fit = True
