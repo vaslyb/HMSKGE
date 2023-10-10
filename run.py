@@ -1,7 +1,7 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
-from models.rescal import Rescal
-from models.rescal_als import als
+from models.rescal_smkge import RESCAL_SMKGE
+from models.rescal_als_copy import RESCAL_ALS
 from scipy.sparse import coo_matrix
 from link_prediction.link_prediction import *
 
@@ -136,6 +136,7 @@ def graph_to_list(args, dataset_path):
     return edges, weights
 
 def process_train(args):
+
     dataset_path = args.dataset
     save_path = args.save_path
     dim = args.dim
@@ -147,7 +148,7 @@ def process_train(args):
     verbose = args.verbose    
     edges, _ = graph_to_list(args, dataset_path)
 
-    rescal = Rescal(
+    rescal = RESCAL_SMKGE(
         edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
         device=torch.device(device)
     )
@@ -201,15 +202,12 @@ def process_eval(args):
 
 def process_fold(args):
 
-    dataset_path = args.dataset
-    save_path = args.save_path
     dim = args.dim
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
     batch_size = args.batch_size
     lr = args.lr
-    seed = args.seed
-    verbose = args.verbose 
+
     total_scores = dict() 
     total_scores['ROC'] = 0
     total_scores['MR'] = 0
@@ -217,21 +215,25 @@ def process_fold(args):
     total_scores['HITS@1'] = 0
     total_scores['HITS@3'] = 0
     total_scores['HITS@10'] = 0
-    for num_fold in range(5):
+
+    for num_fold in range(args.num_folds):
         scores = dict() 
         # Load the data
         edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
         edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
         edges = torch.cat((edges_train,edges_test),1)
         # Split the data
-        fold_size = int(len(edges[0])/5)
+        fold_size = int(len(edges[0])/args.num_folds)
         splits = list()
         for fold in torch.split(edges, fold_size, dim=1):
             splits.append(fold)
-        edges_train = torch.cat((splits[num_fold%5],splits[(num_fold+1)%5],splits[(num_fold+2)%5],splits[(num_fold+3)%5]),dim=1)
-        edges_test = splits[(num_fold+4)%5]
 
-        print("fold: ",num_fold)
+        init_edge = torch.tensor([],dtype=torch.int) 
+        for i in range((args.num_folds-1)):
+            init_edge = torch.cat((init_edge,splits[i%args.num_folds]),dim=1)
+        edges_train = init_edge
+        edges_test = splits[(num_fold+(args.num_folds - 1))%args.num_folds]
+        print("Fold: ",num_fold)
         if(args.prop_func == "als"):
             triplets_by_relation = {}
             for subject, relation, object in edges_train.T:
@@ -257,8 +259,10 @@ def process_fold(args):
                                                     torch.tensor(coo_sparse_matrix.data, dtype=torch.float32),
                                                     coo_sparse_matrix.shape)
                 T.append(sparse_torch)
+                
+                rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
-                embedding_entity, embedding_relation, _, _, _ = als(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+                embedding_entity, embedding_relation = rescal.als()
 
                 embedding_relation = embedding_relation[0].unsqueeze(1).numpy()
             
@@ -268,7 +272,7 @@ def process_fold(args):
             # Initialize the model
             max_node = torch.max(edges)+1
             max_relation = torch.max(edges[1])+1
-            rescal = Rescal(
+            rescal = RESCAL_SMKGE(
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
                 device=torch.device(device),max_node=max_node,max_rel=max_relation
             )
@@ -278,7 +282,6 @@ def process_fold(args):
 
             # get the embeddings
             embedding_relation, embedding_entity = rescal.get_params()
-
         lp = LinkPrediction()
 
         lp.read_graph(edges_train, edges_test)

@@ -68,7 +68,7 @@ class LinkPrediction(GraphBase):
             else:
                 vec1 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[0])]),dtype=torch.float32)
                 vec2 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[2])]),dtype=torch.float32)
-            result = float(torch.sigmoid(torch.matmul(torch.matmul(vec1.unsqueeze(0).float(), torch.tensor(embeddings_relations[:, edge[1], :]).squeeze(0).float()),vec2.t().float())))
+            result = float(torch.matmul(torch.matmul(vec1.unsqueeze(0).float(), torch.tensor(embeddings_relations[:, edge[1], :]).squeeze(0).float()),vec2.t().float()))
             features.append(result)
         features = np.asarray(features)
 

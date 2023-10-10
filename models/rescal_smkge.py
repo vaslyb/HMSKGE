@@ -6,11 +6,9 @@ import matplotlib.pyplot as plt
 import os
 import numpy as np
 
-class Rescal(torch.nn.Module):
+class RESCAL_SMKGE():
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
                  device=torch.device("cpu"),max_node=None,max_rel=None):
-
-        super(Rescal, self).__init__()
         
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
@@ -134,8 +132,6 @@ class Rescal(torch.nn.Module):
         return epoch_loss
 
     def __train_one_batch(self):
-
-        self.train()
 
         # Sample nodes
         sampled_nodes = torch.multinomial(self.__sampling_weights, self.__batch_size, replacement=False)
