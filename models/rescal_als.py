@@ -176,4 +176,4 @@ class RESCAL_ALS():
         return 1 - f / sumNorm
 
 if __name__ == "__main__":
-    rescal = RESCAL()
+    rescal = RESCAL_ALS()
