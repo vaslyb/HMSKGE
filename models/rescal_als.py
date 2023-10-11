@@ -173,6 +173,3 @@ class RESCAL_ALS():
             f += torch.norm(X[i].to_dense() - ARAt, p='fro') ** 2
 
         return 1 - f / sumNorm
-
-if __name__ == "__main__":
-    rescal = RESCAL_ALS()

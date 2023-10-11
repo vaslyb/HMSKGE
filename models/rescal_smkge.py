@@ -6,10 +6,12 @@ import matplotlib.pyplot as plt
 import os
 import numpy as np
 
-class RESCAL_SMKGE():
+class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
                  device=torch.device("cpu"),max_node=None,max_rel=None):
         
+        super(RESCAL_SMKGE, self).__init__()
+
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         if(max_node is not None):
@@ -43,7 +45,7 @@ class RESCAL_SMKGE():
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
         # eRe^T
-        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze(1)
+        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
         
         # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
@@ -79,7 +81,6 @@ class RESCAL_SMKGE():
 
         # A * eRe^T
         first_term = (a*j).sum()
-
         return -first_term + second_term
     
     def get_neg_likelihood_poisson(self, edges, weights, nodes=None):

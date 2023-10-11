@@ -68,7 +68,13 @@ class LinkPrediction(GraphBase):
             else:
                 vec1 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[0])]),dtype=torch.float32)
                 vec2 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[2])]),dtype=torch.float32)
-            result = float(torch.matmul(torch.matmul(vec1.unsqueeze(0).float(), torch.tensor(embeddings_relations[:, edge[1], :]).squeeze(0).float()),vec2.t().float()))
+            result = float(torch.matmul(
+                                torch.matmul(
+                                    vec1.unsqueeze(0).float(), 
+                                    embeddings_relations[:, edge[1], :].squeeze(0).float()
+                                    )
+                                ,vec2.t().float()
+                                ))
             features.append(result)
         features = np.asarray(features)
 
@@ -87,12 +93,26 @@ class LinkPrediction(GraphBase):
         rank1 = list()
         rank2 = list()
         embeddings_entities = torch.tensor(list(embeddings_entities.values()),dtype=torch.float32)
-
         for sample in pos_test_samples:
-            props = torch.matmul(torch.matmul(embeddings_entities.float(), torch.tensor(embeddings_relations[:,sample[1],:]).float()).float(),embeddings_entities.t().float())
-            props = props.detach().numpy()
-            rank1.append(np.where(np.argsort(props[sample[0]])==sample[2])[0][0]+1)
-            rank2.append(np.where(np.argsort(props[sample[2]])==sample[0])[0][0]+1)
+            props1 = torch.matmul(
+                        torch.matmul(
+                            embeddings_entities[sample[0]].float(), 
+                            embeddings_relations[:,sample[1],:]).float()
+                        ,embeddings_entities.t().float()
+                        )
+
+            props2 = torch.matmul(
+                        torch.matmul(
+                            embeddings_entities[sample[2]].float(), 
+                            embeddings_relations[:,sample[1],:]).float()
+                        ,embeddings_entities.t().float()
+                        )
+
+            # Calculate rank1
+            rank1.append(int(torch.where(torch.argsort(props1) == sample[2])[0][0] + 1))
+            # Calculate rank2
+            rank2.append(int(torch.where(torch.argsort(props2) == sample[0])[0][0] + 1))
+
 
         mr = (np.mean(np.asarray(rank1)) + np.mean(np.asarray(rank2)))/2
         mrr = (np.mean(1/np.asarray(rank1)) + np.mean(1/np.asarray(rank2)))/2
@@ -107,7 +127,6 @@ class LinkPrediction(GraphBase):
         if(fold==0):
             embeddings_entities = {}
             embeddings_relations = torch.load(embedding_relation_path)
-
             with open(embedding_entity_path, 'r') as fin:
                 # skip the first line
                 _, _ = fin.readline().strip().split()
@@ -125,7 +144,7 @@ class LinkPrediction(GraphBase):
             embeddings_entities = embeddings_entities,
             embeddings_relations = embeddings_relations
             )
-        
+
         # Calculate the metrics of our model
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)

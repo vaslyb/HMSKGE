@@ -1,7 +1,7 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
 from models.rescal_smkge import RESCAL_SMKGE
-from models.rescal_als_copy import RESCAL_ALS
+from models.rescal_als import RESCAL_ALS
 from scipy.sparse import coo_matrix
 from link_prediction.link_prediction import *
 
@@ -143,9 +143,7 @@ def process_train(args):
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
     batch_size = args.batch_size
-    lr = args.lr
-    seed = args.seed
-    verbose = args.verbose    
+    lr = args.lr 
     edges, _ = graph_to_list(args, dataset_path)
 
     rescal = RESCAL_SMKGE(
