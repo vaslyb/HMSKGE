@@ -1,6 +1,5 @@
 import logging
 import time
-import numpy as np
 import torch
 from torch.linalg import svd
 from numpy import array, prod
@@ -47,7 +46,7 @@ class RESCAL_ALS():
             else:
                 compute_fit = True
 
-    
+        
         sz = X[0].shape
         n = sz[0]
         k = len(X)

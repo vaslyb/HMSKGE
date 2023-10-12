@@ -241,6 +241,7 @@ def process_fold(args):
                 triplets_by_relation[int(relation)].append((subject, object))
 
             T = list()
+            maximum = 0
             for relation, relation_triplets in triplets_by_relation.items():
                 # Extract row indices, column indices, and data for the sparse matrix
                 rows, cols = zip(*relation_triplets)
@@ -248,24 +249,22 @@ def process_fold(args):
                 cols = [int(value) for value in cols]
 
                 data = [1] * len(rows)  # Assuming all entries are 1, you can modify this based on your data
-
+                if (max(max(rows),max(cols))+ 1)> maximum:
+                    maximum = max(max(rows),max(cols))+ 1
                 # Create the COO sparse matrix
-                coo_sparse_matrix = coo_matrix((data, (rows, cols)), shape=(int(max(max(rows),max(cols))) + 1, int(max(max(rows),max(cols))) + 1))
+                coo_sparse_matrix = coo_matrix((data, (rows, cols)), shape=(int(max(max(max(rows),max(cols))+ 1,maximum)) , int(max(max(max(rows),max(cols))+ 1,maximum))))
 
                 # Convert the COO matrix to a sparse Torch tensor
                 sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([coo_sparse_matrix.row, coo_sparse_matrix.col])),
                                                     torch.tensor(coo_sparse_matrix.data, dtype=torch.float32),
                                                     coo_sparse_matrix.shape)
                 T.append(sparse_torch)
-                
-                rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+                                
+            rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
-                embedding_entity, embedding_relation = rescal.als()
-
-                embedding_relation = embedding_relation[0].unsqueeze(1).numpy()
-            
-                embedding_entity = embedding_entity.numpy()
-
+            embedding_entity, embedding_relation = rescal.als()
+            embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,len(triplets_by_relation),args.dim)
+            embedding_relation = embedding_relation.reshape(args.dim,len(triplets_by_relation),args.dim)
         else:
             # Initialize the model
             max_node = torch.max(edges)+1
@@ -280,6 +279,7 @@ def process_fold(args):
 
             # get the embeddings
             embedding_relation, embedding_entity = rescal.get_params()
+            print(embedding_relation.shape)
         lp = LinkPrediction()
 
         lp.read_graph(edges_train, edges_test)

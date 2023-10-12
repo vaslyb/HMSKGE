@@ -63,15 +63,16 @@ class LinkPrediction(GraphBase):
         for i in range(len(edges)):
             edge = edges[i]
             if(type(list(embeddings_entities.keys())[0])==str):
-                vec1 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[0])]),dtype=torch.float32)
-                vec2 = torch.as_tensor(np.asarray(embeddings_entities[str(edge[2])]),dtype=torch.float32)
+                vec1 = torch.as_tensor(embeddings_entities[str(edge[0])],dtype=torch.float32)
+                vec2 = torch.as_tensor(embeddings_entities[str(edge[2])],dtype=torch.float32)
             else:
-                vec1 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[0])]),dtype=torch.float32)
-                vec2 = torch.as_tensor(np.asarray(embeddings_entities[int(edge[2])]),dtype=torch.float32)
+                vec1 = torch.as_tensor(embeddings_entities[int(edge[0])],dtype=torch.float32)
+                vec2 = torch.as_tensor(embeddings_entities[int(edge[2])],dtype=torch.float32)
+
             result = float(torch.matmul(
                                 torch.matmul(
                                     vec1.unsqueeze(0).float(), 
-                                    embeddings_relations[:, edge[1], :].squeeze(0).float()
+                                    embeddings_relations[:, edge[1], :].squeeze().float()
                                     )
                                 ,vec2.t().float()
                                 ))

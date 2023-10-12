@@ -51,8 +51,8 @@ class RESCAL_SMKGE(torch.nn.Module):
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         first_term = (a*j).sum()
 
-        # log(1+exp(eRe^T))) 
-        second_term = torch.log(1 + torch.exp(j)).sum()
+        # log(1+exp(eRe^T))) with constraint 20
+        second_term = torch.nn.Softplus()(j).sum()
         
         return -first_term + second_term
 
@@ -163,7 +163,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
     def get_params(self):
 
-        return self.__R.detach().numpy(), self.__e.detach().numpy()
+        return self.__R, self.__e
 
     def save(self, path):
 
