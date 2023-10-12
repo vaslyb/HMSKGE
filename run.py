@@ -279,7 +279,6 @@ def process_fold(args):
 
             # get the embeddings
             embedding_relation, embedding_entity = rescal.get_params()
-            print(embedding_relation.shape)
         lp = LinkPrediction()
 
         lp.read_graph(edges_train, edges_test)
