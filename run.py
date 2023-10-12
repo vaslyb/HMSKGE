@@ -28,6 +28,8 @@ def parse_arguments():
     subparsers = parser.add_subparsers(help='the name of the procedure',
                                        dest="procedure")
 
+    # Training mode
+
     train_parser = subparsers.add_parser('train')
 
     train_parser.add_argument(
@@ -51,12 +53,8 @@ def parse_arguments():
     train_parser.add_argument(
         '--lr', type=float, default=0.1, required=False, help='Learning rate'
     )
-    train_parser.add_argument(
-        '--seed', type=int, default=19, required=False, help='Seed value to control the randomization'
-    )
-    train_parser.add_argument(
-        '--verbose', type=bool, default=1, required=False, help='Verbose'
-    )
+
+    # Evaluation mode
 
     evaluate_parser = subparsers.add_parser('evaluate')
     evaluate_parser = evaluate_parser.add_subparsers(help='action in evaluation',
@@ -76,6 +74,8 @@ def parse_arguments():
         '--directory', type=str, required=True, help='Directory path for saving the embeddings and the results, and loading the dataset'
         )
     
+    # Cross validation mode
+
     fold_parser = subparsers.add_parser('fold')
 
     fold_parser.add_argument(
@@ -100,9 +100,6 @@ def parse_arguments():
         '--lr', type=float, default=0.1, required=False, help='Learning rate'
     )
     fold_parser.add_argument(
-        '--seed', type=int, default=19, required=False, help='Seed value to control the randomization'
-    )
-    fold_parser.add_argument(
         '--num_folds', type=int, default=5, required=False, help='The number of folds'
     )
     fold_parser.add_argument(
@@ -111,6 +108,9 @@ def parse_arguments():
     return parser.parse_args()
 
 def graph_to_list(args, dataset_path):
+
+    # Read the graph to a list
+
     edges, weights = [],[]
     with open(dataset_path, 'r') as f:    
         for line in f.readlines():
@@ -150,6 +150,7 @@ def process_train(args):
         edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
         device=torch.device(device)
     )
+
     loss = list()
     # Learn the embeddings
     loss, _ = rescal.learn()
@@ -232,14 +233,19 @@ def process_fold(args):
         edges_train = init_edge
         edges_test = splits[(num_fold+(args.num_folds - 1))%args.num_folds]
         print("Fold: ",num_fold)
+        max_node = torch.max(edges)+1
+        max_relation = torch.max(edges[1])+1
+
         if(args.prop_func == "als"):
+
+            # Transform data to desirable format
+
             triplets_by_relation = {}
-            for subject, relation, object in edges_train.T:
-                edges_train = edges_train.T
+            edges_train = edges_train.T
+            for subject, relation, object in edges_train:
                 if int(relation) not in triplets_by_relation:
                     triplets_by_relation[int(relation)] = []
                 triplets_by_relation[int(relation)].append((subject, object))
-
             T = list()
             maximum = 0
             for relation, relation_triplets in triplets_by_relation.items():
@@ -264,11 +270,9 @@ def process_fold(args):
 
             embedding_entity, embedding_relation = rescal.als()
             embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,len(triplets_by_relation),args.dim)
-            embedding_relation = embedding_relation.reshape(args.dim,len(triplets_by_relation),args.dim)
         else:
             # Initialize the model
-            max_node = torch.max(edges)+1
-            max_relation = torch.max(edges[1])+1
+
             rescal = RESCAL_SMKGE(
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
                 device=torch.device(device),max_node=max_node,max_rel=max_relation
@@ -279,6 +283,7 @@ def process_fold(args):
 
             # get the embeddings
             embedding_relation, embedding_entity = rescal.get_params()
+
         lp = LinkPrediction()
 
         lp.read_graph(edges_train, edges_test)
@@ -301,12 +306,12 @@ def process_fold(args):
         total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
         total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
 
-    total_scores['ROC'] = total_scores['ROC']/5
-    total_scores['MR'] = total_scores['MR']/5
-    total_scores['MRR'] = total_scores['MRR']/5
-    total_scores['HITS@1'] = total_scores['HITS@1']/5
-    total_scores['HITS@3'] = total_scores['HITS@3']/5  
-    total_scores['HITS@10'] = total_scores['HITS@10']/5
+    total_scores['ROC'] = total_scores['ROC']/args.num_folds
+    total_scores['MR'] = total_scores['MR']/args.num_folds
+    total_scores['MRR'] = total_scores['MRR']/args.num_folds
+    total_scores['HITS@1'] = total_scores['HITS@1']/args.num_folds
+    total_scores['HITS@3'] = total_scores['HITS@3']/args.num_folds
+    total_scores['HITS@10'] = total_scores['HITS@10']/args.num_folds
 
     if not os.path.exists(args.save_path):
         os.makedirs(args.save_path) 

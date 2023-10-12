@@ -69,11 +69,13 @@ class RESCAL_ALS():
             A = A_np[:,:rank]
         else:
             raise ValueError('Unknown init option ("%s")' % ainit)
+        
         # ------- initialize R and Z ---------------------------------------------
         R = self._updateR(X, A, lmbdaR)
         Z = self._updateZ(A, P, lmbdaV)
+
         #  ------ compute factorization ------------------------------------------
-        fit = fitchange = fitold = f = 0
+        fit = fitchange = fitold = 0
         exectimes = []
         for itr in range(maxIter):
             tic = time.time()
@@ -161,6 +163,7 @@ class RESCAL_ALS():
             Z.append(Zn)
 
         return Z
+    
     def _compute_fit(self, X, A, R):
         """Compute fit for full slices"""
         f = 0
