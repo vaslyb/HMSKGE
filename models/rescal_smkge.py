@@ -8,7 +8,7 @@ import numpy as np
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
-                 device=torch.device("cpu"),max_node=None,max_rel=None):
+                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random"):
         
         super(RESCAL_SMKGE, self).__init__()
 
@@ -24,9 +24,11 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
         self.__device = device
         self.__approximation_type = approximation
-        self.__e = torch.nn.Parameter(
-            2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
-        )
+        if(init=="random"):
+            self.__e = torch.nn.Parameter(
+                2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
+            )
+
         self.__R = torch.nn.Parameter(
             2 * torch.rand(size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )

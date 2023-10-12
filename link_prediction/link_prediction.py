@@ -68,7 +68,6 @@ class LinkPrediction(GraphBase):
             else:
                 vec1 = torch.as_tensor(embeddings_entities[int(edge[0])],dtype=torch.float32)
                 vec2 = torch.as_tensor(embeddings_entities[int(edge[2])],dtype=torch.float32)
-
             result = float(torch.matmul(
                                 torch.matmul(
                                     vec1.unsqueeze(0).float(), 

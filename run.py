@@ -25,6 +25,10 @@ def parse_arguments():
         '--triplet', type=int, default=1, required=False, help="datatype"
     )
 
+    parser.add_argument(
+        '--init', type=str, default="random", required=False, help="How to initialise your model"
+    )
+
     subparsers = parser.add_subparsers(help='the name of the procedure',
                                        dest="procedure")
 
@@ -101,9 +105,6 @@ def parse_arguments():
     )
     fold_parser.add_argument(
         '--num_folds', type=int, default=5, required=False, help='The number of folds'
-    )
-    fold_parser.add_argument(
-        '--verbose', type=bool, default=1, required=False, help='Verbose'
     )
     return parser.parse_args()
 
@@ -235,7 +236,6 @@ def process_fold(args):
         print("Fold: ",num_fold)
         max_node = torch.max(edges)+1
         max_relation = torch.max(edges[1])+1
-
         if(args.prop_func == "als"):
 
             # Transform data to desirable format
@@ -246,36 +246,44 @@ def process_fold(args):
                 if int(relation) not in triplets_by_relation:
                     triplets_by_relation[int(relation)] = []
                 triplets_by_relation[int(relation)].append((subject, object))
+            if len(triplets_by_relation)!=max_relation:
+                for i in range(max_relation):
+                    if i not in triplets_by_relation:
+                        triplets_by_relation[i] = [-1,-1]
             T = list()
             maximum = 0
             for relation, relation_triplets in triplets_by_relation.items():
-                # Extract row indices, column indices, and data for the sparse matrix
-                rows, cols = zip(*relation_triplets)
-                rows = [int(value) for value in rows]
-                cols = [int(value) for value in cols]
+                if relation_triplets[0] == -1:
+                    sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([[], []])), torch.tensor([], dtype=torch.float32),
+                                                    torch.Size([max_node , max_node]))
+                    T.append(sparse_torch)
+                else:
+                    # Extract row indices, column indices, and data for the sparse matrix
+                    rows, cols = zip(*relation_triplets)
+                    rows = [int(value) for value in rows]
+                    cols = [int(value) for value in cols]
 
-                data = [1] * len(rows)  # Assuming all entries are 1, you can modify this based on your data
-                if (max(max(rows),max(cols))+ 1)> maximum:
-                    maximum = max(max(rows),max(cols))+ 1
-                # Create the COO sparse matrix
-                coo_sparse_matrix = coo_matrix((data, (rows, cols)), shape=(int(max(max(max(rows),max(cols))+ 1,maximum)) , int(max(max(max(rows),max(cols))+ 1,maximum))))
+                    data = [1] * len(rows)  # Assuming all entries are 1, you can modify this based on your data
+                    if (max(max(rows),max(cols))+ 1)> maximum:
+                        maximum = max(max(rows),max(cols))+ 1
+                    # Create the COO sparse matrix
+                    coo_sparse_matrix = coo_matrix((data, (rows, cols)), shape=(max_node , max_node))
 
-                # Convert the COO matrix to a sparse Torch tensor
-                sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([coo_sparse_matrix.row, coo_sparse_matrix.col])),
-                                                    torch.tensor(coo_sparse_matrix.data, dtype=torch.float32),
-                                                    coo_sparse_matrix.shape)
-                T.append(sparse_torch)
-                                
+                    # Convert the COO matrix to a sparse Torch tensor
+                    sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([coo_sparse_matrix.row, coo_sparse_matrix.col])),
+                                                        torch.tensor(coo_sparse_matrix.data, dtype=torch.float32),
+                                                        coo_sparse_matrix.shape)
+                    T.append(sparse_torch)
             rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
             embedding_entity, embedding_relation = rescal.als()
-            embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,len(triplets_by_relation),args.dim)
+            embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,max_relation,args.dim)
         else:
             # Initialize the model
 
             rescal = RESCAL_SMKGE(
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-                device=torch.device(device),max_node=max_node,max_rel=max_relation
+                device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init
             )
             loss = list()
             # Learn the embeddings

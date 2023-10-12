@@ -2,7 +2,7 @@ import logging
 import time
 import torch
 from torch.linalg import svd
-from numpy import array, prod
+from numpy import prod
 
 class RESCAL_ALS():
     def __init__(self, X, rank, **kwargs):
