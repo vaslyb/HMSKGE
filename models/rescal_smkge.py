@@ -28,6 +28,14 @@ class RESCAL_SMKGE(torch.nn.Module):
             self.__e = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )
+        # else:
+        
+        #     if(init=="adjacency"):
+
+        #     elif(init=="normliazed_sym"):
+
+        #     elif(init=="normalized"):
+
 
         self.__R = torch.nn.Parameter(
             2 * torch.rand(size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True

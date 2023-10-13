@@ -1,5 +1,5 @@
 import numpy as np
-from sklearn.metrics import roc_auc_score, roc_curve
+from sklearn.metrics import roc_auc_score, precision_score, recall_score
 import os
 import pickle
 import torch
@@ -147,9 +147,13 @@ class LinkPrediction(GraphBase):
 
         # Calculate the metrics of our model
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
+        test_per = precision_score(test_labels, test_preds)
+        test_recall = recall_score(test_labels, test_preds)
         mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)
 
         print("ROC-AUC result: ",test_roc)
+        print("Percision result: ",test_per)
+        print("Recall result: ",test_recall)
         print("MR result: ",mr)
         print("MRR result: ",mrr)
         print("HITS@1 result: ",hits1)
@@ -157,7 +161,9 @@ class LinkPrediction(GraphBase):
         print("HITS@10 result: ",hits10)
 
         scores = dict()
-        scores['ROC'] = test_roc
+        scores['ROC-AUC'] = test_roc
+        scores['Percision'] = test_per
+        scores['Recall'] = test_recall
         scores['MR'] = mr
         scores['MRR'] = mrr
         scores['HITS@1'] = hits1
