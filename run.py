@@ -251,7 +251,6 @@ def process_fold(args):
                     if i not in triplets_by_relation:
                         triplets_by_relation[i] = [-1,-1]
             T = list()
-            maximum = 0
             for relation, relation_triplets in triplets_by_relation.items():
                 if relation_triplets[0] == -1:
                     sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([[], []])), torch.tensor([], dtype=torch.float32),
