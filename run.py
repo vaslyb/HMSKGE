@@ -209,7 +209,7 @@ def process_fold(args):
     lr = args.lr
 
     total_scores = dict() 
-    total_scores['ROC'] = 0
+    total_scores['ROC-AUC'] = 0
     total_scores['MR'] = 0
     total_scores['MRR'] = 0
     total_scores['HITS@1'] = 0
@@ -306,14 +306,14 @@ def process_fold(args):
             fold=1
             )
 
-        total_scores['ROC'] = scores['ROC'] + total_scores['ROC']
+        total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
         total_scores['MR'] = scores['MR'] + total_scores['MR']
         total_scores['MRR'] = scores['MRR'] + total_scores['MRR']
         total_scores['HITS@1'] = scores['HITS@1'] + total_scores['HITS@1']
         total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
         total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
 
-    total_scores['ROC'] = total_scores['ROC']/args.num_folds
+    total_scores['ROC-AUC'] = total_scores['ROC-AUC']/args.num_folds
     total_scores['MR'] = total_scores['MR']/args.num_folds
     total_scores['MRR'] = total_scores['MRR']/args.num_folds
     total_scores['HITS@1'] = total_scores['HITS@1']/args.num_folds
