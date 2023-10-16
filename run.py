@@ -226,7 +226,7 @@ def process_fold(args):
         fold_size = int(len(edges[0])/args.num_folds)
         splits = list()
         for fold in torch.split(edges, fold_size, dim=1):
-            splits.append(fold)
+            splits.append(fold.to(device))
 
         init_edge = torch.tensor([],dtype=torch.int) 
         for i in range((args.num_folds-1)):
