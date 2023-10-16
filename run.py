@@ -310,6 +310,8 @@ def process_fold(args):
         total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
 
     total_scores['ROC-AUC'] = total_scores['ROC-AUC']/args.num_folds
+    total_scores['Percision'] = total_scores['Percision']/args.num_folds
+    total_scores['Recall'] = total_scores['Recall']/args.num_folds
     total_scores['MR'] = total_scores['MR']/args.num_folds
     total_scores['MRR'] = total_scores['MRR']/args.num_folds
     total_scores['HITS@1'] = total_scores['HITS@1']/args.num_folds
