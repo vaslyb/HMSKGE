@@ -152,10 +152,9 @@ class LinkPrediction(GraphBase):
             )
 
         # Calculate the metrics of our model
-        scaler = MinMaxScaler()
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
-        test_transformed = scaler.fit_transform(test_preds.reshape(-1, 1))
-        test_preds = [val[0] >= 0.5 for val in test_transformed]
+        thershold_median = float(torch.median(test_preds))
+        test_preds = [val >= thershold_median for val in test_preds]
         test_percision = precision_score(test_labels, test_preds)
         test_recall = recall_score(test_labels, test_preds)
         mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)

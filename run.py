@@ -258,18 +258,13 @@ def process_fold(args):
                 else:
                     # Extract row indices, column indices, and data for the sparse matrix
                     rows, cols = zip(*relation_triplets)
-                    rows = [int(value) for value in rows]
-                    cols = [int(value) for value in cols]
+                    rows = torch.tensor([int(value) for value in rows], dtype=torch.float32)
+                    cols = torch.tensor([int(value) for value in cols], dtype=torch.float32)
 
-                    data = [1] * len(rows)  # Assuming all entries are 1, you can modify this based on your data
+                    data = torch.ones(len(rows), dtype=torch.float32)  
+                    shape = (max_node, max_node)
 
-                    # Create the COO sparse matrix
-                    coo_sparse_matrix = coo_matrix((data, (rows, cols)), shape=(max_node , max_node))
-
-                    # Convert the COO matrix to a sparse Torch tensor
-                    sparse_torch = torch.sparse_coo_tensor(torch.tensor([coo_sparse_matrix.row, coo_sparse_matrix.col]),
-                                                        torch.tensor(coo_sparse_matrix.data, dtype=torch.float32),
-                                                        coo_sparse_matrix.shape)
+                    sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
                     T.append(sparse_torch)
             rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
