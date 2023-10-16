@@ -2,8 +2,8 @@ import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
 from models.rescal_smkge import RESCAL_SMKGE
 from models.rescal_als import RESCAL_ALS
-from scipy.sparse import coo_matrix
 from link_prediction.link_prediction import *
+import json
 
 # Global control for device
 CUDA = True
@@ -279,9 +279,8 @@ def process_fold(args):
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
                 device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init
             )
-            loss = list()
             # Learn the embeddings
-            loss, _ = rescal.learn()
+            _, _ = rescal.learn()
 
             # get the embeddings
             embedding_relation, embedding_entity = rescal.get_params()
@@ -320,10 +319,11 @@ def process_fold(args):
 
     if not os.path.exists(args.save_path):
         os.makedirs(args.save_path) 
-    # Save the results
-    with open(args.save_path+"results.txt", "w") as fp:
-        fp.write("{}\n".format(total_scores))
 
+    json_string = json.dumps(total_scores, indent=4)  
+
+    with open(args.save_path+"results.json", "w") as json_file:
+        json_file.write(json_string)
 if __name__ == "__main__":
     args = parse_arguments()
     if(args.procedure == "train"):
