@@ -241,8 +241,7 @@ def process_fold(args):
             # Transform data to desirable format
 
             triplets_by_relation = {}
-            edges_train = edges_train.T
-            for subject, relation, object in edges_train:
+            for subject, relation, object in edges_train.T:
                 if int(relation) not in triplets_by_relation:
                     triplets_by_relation[int(relation)] = []
                 triplets_by_relation[int(relation)].append((subject, object))
@@ -253,7 +252,7 @@ def process_fold(args):
             T = list()
             for relation, relation_triplets in triplets_by_relation.items():
                 if relation_triplets[0] == -1:
-                    sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([[], []])), torch.tensor([], dtype=torch.float32),
+                    sparse_torch = torch.sparse_coo_tensor(torch.tensor([], []), torch.tensor([], dtype=torch.float32),
                                                     torch.Size([max_node , max_node]))
                     T.append(sparse_torch)
                 else:
@@ -263,13 +262,12 @@ def process_fold(args):
                     cols = [int(value) for value in cols]
 
                     data = [1] * len(rows)  # Assuming all entries are 1, you can modify this based on your data
-                    if (max(max(rows),max(cols))+ 1)> maximum:
-                        maximum = max(max(rows),max(cols))+ 1
+
                     # Create the COO sparse matrix
                     coo_sparse_matrix = coo_matrix((data, (rows, cols)), shape=(max_node , max_node))
 
                     # Convert the COO matrix to a sparse Torch tensor
-                    sparse_torch = torch.sparse_coo_tensor(torch.tensor(np.array([coo_sparse_matrix.row, coo_sparse_matrix.col])),
+                    sparse_torch = torch.sparse_coo_tensor(torch.tensor([coo_sparse_matrix.row, coo_sparse_matrix.col]),
                                                         torch.tensor(coo_sparse_matrix.data, dtype=torch.float32),
                                                         coo_sparse_matrix.shape)
                     T.append(sparse_torch)
@@ -297,7 +295,6 @@ def process_fold(args):
         
         # Create test set
         test_samples, test_labels = lp.prepare_dataset(_,1)
-
         # Make the predictions
         scores = lp.predict(
             embedding_entity_path=embedding_entity,

@@ -2,7 +2,6 @@ import logging
 import time
 import torch
 from torch.linalg import svd
-from numpy import prod
 
 class RESCAL_ALS():
     def __init__(self, X, rank, **kwargs):
@@ -37,10 +36,9 @@ class RESCAL_ALS():
         P = self._DEF_ATTR
         dtype = self.dtype
         rank = self.dim
-
         # ------------- check input ----------------------------------------------
         if compute_fit is None:
-            if prod(X[0].shape) * len(X) > self._DEF_NO_FIT:
+            if torch.numel(X[0]) * len(X) > self._DEF_NO_FIT:
                 self._log.warn('For large tensors automatic computation of fit is disabled by default')
                 compute_fit = False
             else:
@@ -61,7 +59,7 @@ class RESCAL_ALS():
         if ainit == 'random':
             A = torch.rand((n, rank)).to(dtype=dtype)
         elif ainit == 'nvecs':
-            S    = torch.zeros((n, n), dtype=dtype)
+            S = torch.zeros((n, n), dtype=dtype)
             for i in range(k):
                 S = S + X[i]
                 S = S + X[i].t()      

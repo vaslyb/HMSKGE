@@ -1,4 +1,3 @@
-import numpy as np
 from sklearn.metrics import roc_auc_score, precision_score, recall_score
 import os
 import pickle
@@ -21,7 +20,6 @@ class LinkPrediction(GraphBase):
 
       # Take positive samples
         test_pos_samples = self.g_test.t().tolist()
-
       # Generate the negative samples
         test_set_size = len(test_pos_samples)
 
@@ -77,7 +75,7 @@ class LinkPrediction(GraphBase):
                                 ,vec2.t().float()
                                 ))
             features.append(result)
-        features = np.asarray(features)
+        features = torch.tensor(features)
 
         return features
 
@@ -114,14 +112,21 @@ class LinkPrediction(GraphBase):
             # Calculate rank2
             rank2.append(int(torch.where(torch.argsort(props2) == sample[0])[0][0] + 1))
 
-
-        mr = (np.mean(np.asarray(rank1)) + np.mean(np.asarray(rank2)))/2
-        mrr = (np.mean(1/np.asarray(rank1)) + np.mean(1/np.asarray(rank2)))/2
-        hits1 = (np.mean(np.asarray(rank1)<=1) + np.mean(np.asarray(rank2)<=1))/2
-        hits3 = (np.mean(np.asarray(rank1)<=3) + np.mean(np.asarray(rank2)<=3))/2
-        hits10 = (np.mean(np.asarray(rank1)<=10) + np.mean(np.asarray(rank2)<=10))/2
-
-        return mr,mrr,hits1,hits3,hits10
+        rank1_tensor = torch.tensor(rank1, dtype=torch.float32)
+        rank2_tensor = torch.tensor(rank2, dtype=torch.float32)
+        
+        # Calculate mean rank
+        mr = (torch.mean(rank1_tensor) + torch.mean(rank2_tensor)) / 2
+        
+        # Calculate mean reciprocal rank
+        mrr = (torch.mean(1 / rank1_tensor) + torch.mean(1 / rank2_tensor)) / 2
+        
+        # Calculate Hits@1, Hits@3, and Hits@10
+        hits1 = (torch.mean((rank1_tensor <= 1).float()) + torch.mean((rank2_tensor <= 1).float())) / 2
+        hits3 = (torch.mean((rank1_tensor <= 3).float()) + torch.mean((rank2_tensor <= 3).float())) / 2
+        hits10 = (torch.mean((rank1_tensor <= 10).float()) + torch.mean((rank2_tensor <= 10).float())) / 2
+        
+        return mr.item(), mrr.item(), hits1.item(), hits3.item(), hits10.item()
 
     def predict(self, embedding_entity_path, embedding_relation_path, test_samples, test_labels,fold):
         # CV mode or not
@@ -151,12 +156,12 @@ class LinkPrediction(GraphBase):
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         test_transformed = scaler.fit_transform(test_preds.reshape(-1, 1))
         test_preds = [val[0] >= 0.5 for val in test_transformed]
-        test_per = precision_score(test_labels, test_preds)
+        test_percision = precision_score(test_labels, test_preds)
         test_recall = recall_score(test_labels, test_preds)
         mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)
 
         print("ROC-AUC result: ",test_roc)
-        print("Percision result: ",test_per)
+        print("Percision result: ",test_percision)
         print("Recall result: ",test_recall)
         print("MR result: ",mr)
         print("MRR result: ",mrr)
@@ -166,7 +171,7 @@ class LinkPrediction(GraphBase):
 
         scores = dict()
         scores['ROC-AUC'] = test_roc
-        scores['Percision'] = test_per
+        scores['Percision'] = test_percision
         scores['Recall'] = test_recall
         scores['MR'] = mr
         scores['MRR'] = mrr

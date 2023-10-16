@@ -4,7 +4,6 @@ import time
 import sys
 import matplotlib.pyplot as plt
 import os
-import numpy as np
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
