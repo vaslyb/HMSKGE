@@ -211,5 +211,6 @@ class RESCAL_SMKGE(torch.nn.Module):
         new_directory = plot_path.split('loss.png')[0]
         if not os.path.exists(new_directory):
             os.makedirs(new_directory)       
+            
         # Save the figure as a PNG file
         fig.write_image(new_directory+"loss_plot.png")

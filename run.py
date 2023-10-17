@@ -254,8 +254,8 @@ def process_fold(args):
             T = list()
             for relation, relation_triplets in triplets_by_relation.items():
                 if relation_triplets[0] == -1:
-                    sparse_torch = torch.sparse_coo_tensor(torch.tensor([], []), torch.tensor([], dtype=torch.float32),
-                                                    torch.Size([max_node , max_node]))
+
+                    sparse_torch = torch.sparse.FloatTensor(*torch.Size([max_node , max_node]))
                     T.append(sparse_torch)
                 else:
                     # Extract row indices, column indices, and data for the sparse matrix
@@ -267,6 +267,7 @@ def process_fold(args):
                     shape = (max_node, max_node)
 
                     sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
+                    # print(sparse_torch)
                     T.append(sparse_torch)
             rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
@@ -328,7 +329,7 @@ def process_fold(args):
 
     with open(args.save_path+"results.json", "w") as json_file:
         json_file.write(json_string)
-        
+
 if __name__ == "__main__":
     args = parse_arguments()
     if(args.procedure == "train"):
