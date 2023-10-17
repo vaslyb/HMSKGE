@@ -2,8 +2,8 @@ import torch
 import math
 import time
 import sys
-import matplotlib.pyplot as plt
 import os
+import plotly.graph_objects as go
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
@@ -203,11 +203,13 @@ class RESCAL_SMKGE(torch.nn.Module):
 
     def plot(self,loss_values, plot_path):
         
+        epochs = list(range(1, len(loss_values) + 1))
+
+        fig = go.Figure(data=go.Scatter(x=epochs, y=loss_values, mode='lines'))
+        fig.update_layout(title='Loss Over Epochs', xaxis_title='Epochs', yaxis_title='Loss')
+
         new_directory = plot_path.split('loss.png')[0]
         if not os.path.exists(new_directory):
             os.makedirs(new_directory)       
-        plt.plot(loss_values, label='Training Loss')
-        plt.xlabel('Epoch')
-        plt.ylabel('Loss')
-        plt.legend()
-        plt.savefig(plot_path + '/loss.png')
+        # Save the figure as a PNG file
+        fig.write_image(new_directory+"loss_plot.png")

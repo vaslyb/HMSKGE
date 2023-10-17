@@ -280,7 +280,11 @@ def process_fold(args):
                 device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init
             )
             # Learn the embeddings
-            _, _ = rescal.learn()
+            loss, _ = rescal.learn()
+
+            if(num_fold + 1 == args.num_folds):
+                rescal.plot(loss,args.save_path)
+
 
             # get the embeddings
             embedding_relation, embedding_entity = rescal.get_params()
@@ -324,6 +328,7 @@ def process_fold(args):
 
     with open(args.save_path+"results.json", "w") as json_file:
         json_file.write(json_string)
+        
 if __name__ == "__main__":
     args = parse_arguments()
     if(args.procedure == "train"):
