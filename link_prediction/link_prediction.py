@@ -5,7 +5,7 @@ import torch
 from graphbase.graphbase import *
 import random
 from sklearn.metrics import roc_auc_score
-from sklearn.preprocessing import MinMaxScaler
+import statistics
 
 class LinkPrediction(GraphBase):
 
@@ -152,7 +152,7 @@ class LinkPrediction(GraphBase):
 
         # Calculate the metrics of our model
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
-        thershold_median = float(torch.median(test_preds))
+        thershold_median = float(statistics.median(test_preds))
         test_preds = [val >= thershold_median for val in test_preds]
         test_percision = precision_score(test_labels, test_preds)
         test_recall = recall_score(test_labels, test_preds)
