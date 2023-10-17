@@ -75,7 +75,6 @@ class LinkPrediction(GraphBase):
                                 ,vec2.t().float()
                                 ))
             features.append(result)
-        features = torch.tensor(features)
 
         return features
 
