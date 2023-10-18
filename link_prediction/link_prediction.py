@@ -1,11 +1,9 @@
-from sklearn.metrics import roc_auc_score, precision_score, recall_score
+from sklearn.metrics import roc_auc_score, precision_recall_curve, auc
 import os
 import pickle
 import torch
 from graphbase.graphbase import *
 import random
-from sklearn.metrics import roc_auc_score
-import statistics
 
 class LinkPrediction(GraphBase):
 
@@ -152,15 +150,13 @@ class LinkPrediction(GraphBase):
 
         # Calculate the metrics of our model
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
-        thershold_median = float(statistics.median(test_preds))
-        test_preds = [val >= thershold_median for val in test_preds]
-        test_percision = precision_score(test_labels, test_preds)
-        test_recall = recall_score(test_labels, test_preds)
+        precision, recall, _ = precision_recall_curve(y_true=test_labels, probas_pred=test_preds)
+        # Use AUC function to calculate the area under the curve of precision recall curve
+        auc_precision_recall = auc(recall, precision)
         mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)
 
         print("ROC-AUC result: ",test_roc)
-        print("Percision result: ",test_percision)
-        print("Recall result: ",test_recall)
+        print("PR-AUC result: ",auc_precision_recall)
         print("MR result: ",mr)
         print("MRR result: ",mrr)
         print("HITS@1 result: ",hits1)
@@ -169,8 +165,7 @@ class LinkPrediction(GraphBase):
 
         scores = dict()
         scores['ROC-AUC'] = test_roc
-        scores['Percision'] = test_percision
-        scores['Recall'] = test_recall
+        scores['PR-AUC'] = auc_precision_recall
         scores['MR'] = mr
         scores['MRR'] = mrr
         scores['HITS@1'] = hits1

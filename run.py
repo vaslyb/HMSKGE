@@ -211,8 +211,7 @@ def process_fold(args):
 
     total_scores = dict() 
     total_scores['ROC-AUC'] = 0
-    total_scores['Percision'] = 0
-    total_scores['Recall'] = 0
+    total_scores['PR-AUC'] = 0
     total_scores['MR'] = 0
     total_scores['MRR'] = 0
     total_scores['HITS@1'] = 0
@@ -288,11 +287,7 @@ def process_fold(args):
                 rescal.plot(loss,args.save_path)
                 with open(args.save_path + "loss.pkl", 'wb') as file:
                     pickle.dump(loss, file)
-
-
-
-
-
+                    
             # get the embeddings
             embedding_relation, embedding_entity = rescal.get_params()
 
@@ -311,8 +306,7 @@ def process_fold(args):
             )
 
         total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
-        total_scores['Percision'] = scores['Percision'] + total_scores['Percision']
-        total_scores['Recall'] = scores['Recall'] + total_scores['Recall']                               
+        total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']
         total_scores['MR'] = scores['MR'] + total_scores['MR']
         total_scores['MRR'] = scores['MRR'] + total_scores['MRR']
         total_scores['HITS@1'] = scores['HITS@1'] + total_scores['HITS@1']
@@ -320,8 +314,7 @@ def process_fold(args):
         total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
 
     total_scores['ROC-AUC'] = total_scores['ROC-AUC']/args.num_folds
-    total_scores['Percision'] = total_scores['Percision']/args.num_folds
-    total_scores['Recall'] = total_scores['Recall']/args.num_folds
+    total_scores['PR-AUC'] = total_scores['PR-AUC']/args.num_folds
     total_scores['MR'] = total_scores['MR']/args.num_folds
     total_scores['MRR'] = total_scores['MRR']/args.num_folds
     total_scores['HITS@1'] = total_scores['HITS@1']/args.num_folds
