@@ -4,6 +4,7 @@ from models.rescal_smkge import RESCAL_SMKGE
 from models.rescal_als import RESCAL_ALS
 from link_prediction.link_prediction import *
 import json
+import pickle
 
 # Global control for device
 CUDA = True
@@ -285,6 +286,11 @@ def process_fold(args):
 
             if(num_fold + 1 == args.num_folds):
                 rescal.plot(loss,args.save_path)
+                with open(args.save_path + "loss.pkl", 'wb') as file:
+                    pickle.dump(loss, file)
+
+
+
 
 
             # get the embeddings
