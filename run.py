@@ -158,6 +158,9 @@ def process_train(args):
     loss, _ = rescal.learn()
     # Plot the loss
     rescal.plot(loss,save_path)
+    # Save the loss
+    with open(args.save_path + "loss.pkl", 'wb') as file:
+        pickle.dump(loss, file)
     # Save the model
     rescal.save(path=save_path)
     # Save the embeddings
@@ -192,14 +195,11 @@ def process_eval(args):
             embedding_relation_path=embedding_relation,
             test_samples=test_samples, test_labels=test_labels,fold=0
             )
+        json_string = json.dumps(scores, indent=4)  
 
-        with open(args.directory+"results.txt", "w") as fp:
-            fp.write("{}\n".format(scores['ROC']))
-            fp.write("{}\n".format(scores['MR']))
-            fp.write("{}\n".format(scores['MRR']))
-            fp.write("{}\n".format(scores['HITS@1']))
-            fp.write("{}\n".format(scores['HITS@3']))
-            fp.write("{}\n".format(scores['HITS@10']))
+        with open(args.save_path+"results.json", "w") as json_file:
+            json_file.write(json_string)    
+
 
 def process_fold(args):
 
