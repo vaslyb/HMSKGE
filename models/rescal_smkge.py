@@ -39,12 +39,10 @@ class RESCAL_SMKGE(torch.nn.Module):
                 # X/|X|, X eigenvectors of E
                 _, eig_vect = sp.sparse.linalg.eigs(E_weigthed,self.__dim,which='LM')
                 X = eig_vect.real
-
                 rows_norm = np.linalg.norm(X, axis=1, ord=2)
                 U_norm = torch.tensor((X.T / rows_norm).T)            
-                self.__e = torch.nn.Parameter(U_norm, requires_grad=True)
-            elif(init=="normalized"):
-                # D^-1 L = I - D^-1 E
+            else:
+                #  L for the laplacian, D for diagonal matrix
                 n, m = E_weigthed.shape
                 diags = E_weigthed.sum(axis=1).flatten()
                 D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
@@ -53,10 +51,30 @@ class RESCAL_SMKGE(torch.nn.Module):
                     diags_inv = 1.0 /diags
                 diags_inv[np.isinf(diags_inv)] = 0
                 DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
-                tem=DH @L
-                _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR')
-                X = torch.tensor(eig_vect.real)
-                self.__e = torch.nn.Parameter(X, requires_grad=True)
+
+                if(init=="normalized"):
+                    # D^-(1/2) L D^-(1/2)
+                    tem=DH @ (L @ DH)
+                    _, eig_vect = sp.sparse.linalg.eigsh(tem,self.num_of_eig,which='SA') # h for the symmetry
+                    X = eig_vect.real
+                    rows_norm = np.linalg.norm(X, axis=1,ord=2)
+                    U_norm =(X.T / rows_norm).T
+
+                elif(init=="left_normalized"):
+                    # D^-1 L 
+                    n, m = E_weigthed.shape
+                    diags = E_weigthed.sum(axis=1).flatten()
+                    D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
+                    L = D - E_weigthed
+                    with sp.errstate(divide="ignore"):
+                        diags_inv = 1.0 /diags
+                    diags_inv[np.isinf(diags_inv)] = 0
+                    DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
+                    tem = DH @ L
+                    _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR')
+                    U_norm = torch.tensor(eig_vect.real)
+
+            self.__e = torch.nn.Parameter(U_norm, requires_grad=True)
         self.__R = torch.nn.Parameter(
             2 * torch.rand(size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
