@@ -219,25 +219,28 @@ def process_fold(args):
     total_scores['HITS@10'] = 0
 
     for num_fold in range(args.num_folds):
+
         scores = dict() 
         # Load the data
         edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
         edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
         edges = torch.cat((edges_train,edges_test),1)
+
         # Split the data
         fold_size = int(len(edges[0])/args.num_folds)
         splits = list()
         for fold in torch.split(edges, fold_size, dim=1):
             splits.append(fold.to(device))
-
         init_edge = torch.tensor([],dtype=torch.int) 
         for i in range((args.num_folds-1)):
             init_edge = torch.cat((init_edge,splits[i%args.num_folds]),dim=1)
         edges_train = init_edge
         edges_test = splits[(num_fold+(args.num_folds - 1))%args.num_folds]
+
         print("Fold: ",num_fold)
         max_node = torch.max(edges)+1
         max_relation = torch.max(edges[1])+1
+
         if(args.prop_func == "als"):
 
             # Transform data to desirable format

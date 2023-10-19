@@ -4,6 +4,8 @@ import time
 import sys
 import os
 import plotly.graph_objects as go
+import numpy as np
+import scipy as sp
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
@@ -27,15 +29,34 @@ class RESCAL_SMKGE(torch.nn.Module):
             self.__e = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )
-        # else:
-        
-        #     if(init=="adjacency"):
+        else:
+            # Sum over the relations
+            E = torch.sparse_coo_tensor(edges,self.__weights)
+            E_weigthed = torch.sparse.sum(E, dim=1)
+            E_weigthed = sp.sparse.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)
 
-        #     elif(init=="normliazed_sym"):
+            if(init=="eigenvectors"):
+                # X/|X|, X eigenvectors of E
+                _, eig_vect = sp.sparse.linalg.eigs(E_weigthed,self.__dim,which='LM')
+                X = eig_vect.real
 
-        #     elif(init=="normalized"):
-
-
+                rows_norm = np.linalg.norm(X, axis=1, ord=2)
+                U_norm = torch.tensor((X.T / rows_norm).T)            
+                self.__e = torch.nn.Parameter(U_norm, requires_grad=True)
+            elif(init=="normalized"):
+                # D^-1 L = I - D^-1 E
+                n, m = E_weigthed.shape
+                diags = E_weigthed.sum(axis=1).flatten()
+                D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
+                L = D - E_weigthed
+                with sp.errstate(divide="ignore"):
+                    diags_inv = 1.0 /diags
+                diags_inv[np.isinf(diags_inv)] = 0
+                DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
+                tem=DH @L
+                _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR')
+                X = torch.tensor(eig_vect.real)
+                self.__e = torch.nn.Parameter(X, requires_grad=True)
         self.__R = torch.nn.Parameter(
             2 * torch.rand(size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
