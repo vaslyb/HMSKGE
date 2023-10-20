@@ -142,7 +142,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         # eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
-    
+        j = torch.nn.functional.normalize(j)
         # exp(eRe^T)
         second_term = torch.exp(j).sum()
 
