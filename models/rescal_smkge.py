@@ -52,13 +52,21 @@ class RESCAL_SMKGE(torch.nn.Module):
                 diags_inv[np.isinf(diags_inv)] = 0
                 DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
 
+                if(init=="chung_normalized"): # https://dial.uclouvain.be/memoire/ucl/en/object/thesis%3A8207/datastream/PDF_01/view
+                # ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
+                    tem=((DH @ (L @ DH)) + (DH @ (np.transpose(L) @ DH)))/2
+                    _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim,which='SA') # h for the symmetry
+                    X = eig_vect.real
+                    rows_norm = np.linalg.norm(X, axis=1,ord=2)
+                    U_norm =torch.tensor((X.T / rows_norm).T,dtype=torch.float)    
+
                 if(init=="normalized"):
                     # D^-(1/2) L D^-(1/2)
                     tem=DH @ (L @ DH)
-                    _, eig_vect = sp.sparse.linalg.eigsh(tem,self.num_of_eig,which='SA') # h for the symmetry
+                    _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim,which='SA') # h for the symmetry
                     X = eig_vect.real
                     rows_norm = np.linalg.norm(X, axis=1,ord=2)
-                    U_norm =(X.T / rows_norm).T
+                    U_norm =torch.tensor((X.T / rows_norm).T,dtype=torch.float)
 
                 elif(init=="left_normalized"):
                     # D^-1 L 
@@ -72,11 +80,11 @@ class RESCAL_SMKGE(torch.nn.Module):
                     DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
                     tem = DH @ L
                     _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR')
-                    U_norm = torch.tensor(eig_vect.real)
+                    U_norm = torch.tensor(eig_vect.real,dtype=torch.float)
 
             self.__e = torch.nn.Parameter(U_norm, requires_grad=True)
         self.__R = torch.nn.Parameter(
-            2 * torch.rand(size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
+            2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
