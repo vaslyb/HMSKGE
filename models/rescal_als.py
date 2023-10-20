@@ -1,7 +1,6 @@
 import logging
 import time
 import torch
-from torch.linalg import svd
 
 class RESCAL_ALS():
     def __init__(self, X, rank, **kwargs):
@@ -54,23 +53,23 @@ class RESCAL_ALS():
         )
         self._log.debug('[Config] dtype: %s / %s' % (dtype, X[0].dtype))
 
-        # Initialize A
+        # Initialize E
 
         if ainit == 'random':
-            A = torch.rand((n, rank)).to(dtype=dtype)
+            E = torch.rand((n, rank)).to(dtype=dtype)
         elif ainit == 'nvecs':
             S = torch.zeros((n, n), dtype=dtype)
             for i in range(k):
                 S = S + X[i]
                 S = S + X[i].t()      
-            _, A_np = torch.linalg.eigh(S)
-            A = A_np[:,:rank]
+            _, E_np = torch.linalg.eigh(S)
+            E = E_np[:,:rank]
         else:
             raise ValueError('Unknown init option ("%s")' % ainit)
         
         # ------- initialize R and Z ---------------------------------------------
-        R = self._updateR(X, A, lmbdaR)
-        Z = self._updateZ(A, P, lmbdaV)
+        R = self._updateR(X, E, lmbdaR)
+        Z = self._updateZ(E, P, lmbdaV)
 
         #  ------ compute factorization ------------------------------------------
         fit = fitchange = fitold = 0
@@ -78,13 +77,13 @@ class RESCAL_ALS():
         for itr in range(maxIter):
             tic = time.time()
             fitold = fit
-            A = self._updateA(X, A, R, P, Z, lmbdaA)
-            R = self._updateR(X, A, lmbdaR)
-            Z = self._updateZ(A, P, lmbdaV)
+            E = self._updateE(X, E, R, P, Z, lmbdaA)
+            R = self._updateR(X, E, lmbdaR)
+            Z = self._updateZ(E, P, lmbdaV)
 
             # compute fit value
             if compute_fit:
-                fit = self._compute_fit(X, A, R)
+                fit = self._compute_fit(X, E, R)
             else:
                 fit = itr
 
@@ -97,38 +96,38 @@ class RESCAL_ALS():
             ))
             if itr > 0 and fitchange < conv:
                 break
-        return A, R
+        return E, R
 
 
-    def _updateA(self, X, A, R, P, Z, lmbdaA):
-        """Update step for A"""
-        self._log.debug('Updating A')
-        n, rank = A.shape
-        F = torch.zeros((n, rank),dtype=A.dtype)
-        E = torch.zeros((rank, rank),dtype=A.dtype)
+    def _updateE(self, X, E, R, P, Z, lmbdaA):
+        """Update step for E"""
+        self._log.debug('Updating E')
+        n, rank = E.shape
+        F = torch.zeros((n, rank),dtype=E.dtype)
+        E = torch.zeros((rank, rank),dtype=E.dtype)
 
-        AtA = torch.mm(A.T, A)
+        EtE = torch.mm(E.T, E)
         for i in range(len(X)):
-            F += torch.sparse.mm(X[i], torch.mm(A,R[i].t()).float()) + torch.sparse.mm(X[i].t(), torch.mm(A, R[i]).float())
-            E += torch.mm(R[i], torch.mm(AtA, R[i].T)) + torch.mm(R[i].T, torch.mm(AtA, R[i]))
+            F += torch.sparse.mm(X[i], torch.mm(E,R[i].t()).float()) + torch.sparse.mm(X[i].t(), torch.mm(E, R[i]).float())
+            E += torch.mm(R[i], torch.mm(EtE, R[i].T)) + torch.mm(R[i].T, torch.mm(EtE, R[i]))
 
         # regularization
-        I = lmbdaA * torch.eye(rank, dtype= A.dtype)
+        I = lmbdaA * torch.eye(rank, dtype= E.dtype)
 
         # attributes
         for i in range(len(Z)):
             F += torch.dot(P[i],Z[i].T)
-            E += torch.dot(Z[i], Z[i].T)
+            G += torch.dot(Z[i], Z[i].T)
         # finally compute update for A
-        A = torch.linalg.solve(I + E.T, F.T).t()
+        E = torch.linalg.solve(I + G.T, F.T).t()
 
-        return A
+        return E
     
-    def _updateR(self, X, A, lmbdaR):
+    def _updateR(self, X, E, lmbdaR):
         """Update step for R (SVD)"""
-        rank = A.shape[1]
-        U, S, Vt = svd(A)
-        m, n = A.shape
+        rank = E.shape[1]
+        U, S, Vt = torch.linalg.svd(E)
+        m, n = E.shape
         U = U[:, :min(m, n)]
         Vt = Vt[:min(m, n), :]
         Shat = torch.kron(S, S)
@@ -145,31 +144,31 @@ class RESCAL_ALS():
 
         return R
     
-    def _updateZ(self, A, P, lmbdaZ):
+    def _updateZ(self, E, P, lmbdaZ):
         Z = []
         if len(P) == 0:
             return Z
 
-        pinvAt = torch.inverse(torch.mm(A.T, A) + lmbdaZ * torch.eye(A.shape[1], dtype=A.dtype))
-        pinvAt = torch.mm(pinvAt, A.T).T
+        pinvEt = torch.inverse(torch.mm(E.T, E) + lmbdaZ * torch.eye(E.shape[1], dtype=E.dtype))
+        pinvEt = torch.mm(pinvEt, E.T).T
 
         for i in range(len(P)):
             if isinstance(P[i], torch.sparse.Tensor):
-                Zn = torch.sparse.mm(P[i].coalesce().T(), pinvAt).T()
+                Zn = torch.sparse.mm(P[i].coalesce().T(), pinvEt).T()
             else:
-                Zn = torch.mm(pinvAt.T, P[i])
+                Zn = torch.mm(pinvEt.T, P[i])
             Z.append(Zn)
 
         return Z
     
-    def _compute_fit(self, X, A, R):
+    def _compute_fit(self, X, E, R):
         """Compute fit for full slices"""
         f = 0
         # Precompute norms of X
         normX = [torch.norm(M) for M in X]
         sumNorm = sum(normX)
         for i in range(len(X)):
-            ARAt = torch.mm(A, torch.mm(R[i], A.T))
-            f += torch.norm(X[i].to_dense() - ARAt, p='fro') ** 2
+            EREt = torch.mm(E, torch.mm(R[i], E.T))
+            f += torch.norm(X[i].to_dense() - EREt, p='fro') ** 2
 
         return 1 - f / sumNorm

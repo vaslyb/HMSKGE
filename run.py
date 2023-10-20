@@ -30,6 +30,10 @@ def parse_arguments():
         '--init', type=str, default="random", required=False, help="How to initialise your model"
     )
 
+    parser.add_argument(
+        '--effects', type=bool, default=True, required=False, help="Whether to use random effects or not"
+    )
+
     subparsers = parser.add_subparsers(help='the name of the procedure',
                                        dest="procedure")
 
@@ -150,7 +154,7 @@ def process_train(args):
 
     rescal = RESCAL_SMKGE(
         edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-        device=torch.device(device)
+        device=torch.device(device), random_effect=args.effects
     )
 
     loss = list()
@@ -270,7 +274,6 @@ def process_fold(args):
                     shape = (max_node, max_node)
 
                     sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
-                    # print(sparse_torch)
                     T.append(sparse_torch)
             rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
@@ -281,7 +284,7 @@ def process_fold(args):
 
             rescal = RESCAL_SMKGE(
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-                device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init
+                device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init,random_effects=args.effects
             )
             # Learn the embeddings
             loss, _ = rescal.learn()

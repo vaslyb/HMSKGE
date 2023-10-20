@@ -9,10 +9,10 @@ import scipy as sp
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
-                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random"):
+                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effect=False):
         
         super(RESCAL_SMKGE, self).__init__()
-
+        self.__random_effect = random_effect
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         if(max_node is not None):
@@ -52,7 +52,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 diags_inv[np.isinf(diags_inv)] = 0
                 DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
 
-                if(init=="chung_normalized"): # https://dial.uclouvain.be/memoire/ucl/en/object/thesis%3A8207/datastream/PDF_01/view
+                if(init=="chung_normalized"): # Spectral clustering algorithms for directed graphs
                 # ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
                     tem=((DH @ (L @ DH)) + (DH @ (np.transpose(L) @ DH)))/2
                     _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim,which='SA') # h for the symmetry
@@ -60,7 +60,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                     rows_norm = np.linalg.norm(X, axis=1,ord=2)
                     U_norm =torch.tensor((X.T / rows_norm).T,dtype=torch.float)    
 
-                if(init=="normalized"):
+                if(init=="normalized"): # Spectral clustering for symmetric normalized laplacian
                     # D^-(1/2) L D^-(1/2)
                     tem=DH @ (L @ DH)
                     _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim,which='SA') # h for the symmetry
@@ -68,7 +68,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                     rows_norm = np.linalg.norm(X, axis=1,ord=2)
                     U_norm =torch.tensor((X.T / rows_norm).T,dtype=torch.float)
 
-                elif(init=="left_normalized"):
+                elif(init=="left_normalized"): # Spectral clustering for left normalized laplacian
                     # D^-1 L 
                     n, m = E_weigthed.shape
                     diags = E_weigthed.sum(axis=1).flatten()
@@ -83,6 +83,13 @@ class RESCAL_SMKGE(torch.nn.Module):
                     U_norm = torch.tensor(eig_vect.real,dtype=torch.float)
 
             self.__e = torch.nn.Parameter(U_norm, requires_grad=True)
+        if(self.__random_effect):
+            self.__beta = torch.nn.Parameter(
+                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
+            )
+            self.__gamma = torch.nn.Parameter(
+                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
+            )
         self.__R = torch.nn.Parameter(
             2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
         )
@@ -99,10 +106,14 @@ class RESCAL_SMKGE(torch.nn.Module):
         # Parameters e and R
         r = self.__R 
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
-
+        beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
+        gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
         # eRe^T
         j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
-        
+        if(self.__random_effect):
+            beta = beta.view(-1, 1, 1)
+            gamma = gamma.view(1,1,-1)
+            j = j + beta + gamma
         # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         first_term = (a*j).sum()
