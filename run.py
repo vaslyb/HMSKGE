@@ -307,13 +307,21 @@ def process_fold(args):
         # Create test set
         test_samples, test_labels = lp.prepare_dataset(_,1)
         # Make the predictions
-        scores = lp.predict(
-            betta = betta, gamma = gamma,
-            embedding_entity_path=embedding_entity,
-            embedding_relation_path=embedding_relation,
-            test_samples=test_samples, test_labels=test_labels,
-            fold=1
-            )
+        if(args.effects):
+            scores = lp.predict(
+                embedding_entity_path=embedding_entity,
+                embedding_relation_path=embedding_relation,
+                test_samples=test_samples, test_labels=test_labels,
+                fold=1, betta = betta, gamma = gamma,
+
+                )
+        else:
+            scores = lp.predict(
+                embedding_entity_path=embedding_entity,
+                embedding_relation_path=embedding_relation,
+                test_samples=test_samples, test_labels=test_labels,
+                fold=1
+                )
 
         total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
         total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']

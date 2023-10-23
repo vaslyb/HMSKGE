@@ -9,10 +9,10 @@ import scipy as sp
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
-                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effect=False):
+                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False):
         
         super(RESCAL_SMKGE, self).__init__()
-        self.__random_effect = random_effect
+        self.__random_effect = random_effects
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         if(max_node is not None):
@@ -96,7 +96,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
         self.__batch_size = batch_size if batch_size else self.__nodes_num
-        self.__learning_rate = lr/torch.square(float(self.__batch_size))
+        self.__learning_rate = lr/float(self.__batch_size**2)
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
 
@@ -226,7 +226,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
     def get_params(self):
 
-        if(self.__random_effect)
+        if(self.__random_effect):
             return self.__R, self.__e, self.__beta, self.__gamma
         else:
             return self.__R, self.__e
