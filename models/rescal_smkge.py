@@ -53,7 +53,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
 
                 if(init=="chung_normalized"): # Spectral clustering algorithms for directed graphs
-                # ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
+                    # ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
                     tem=((DH @ (L @ DH)) + (DH @ (np.transpose(L) @ DH)))/2
                     _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim,which='SA') # h for the symmetry
                     X = eig_vect.real
@@ -62,6 +62,9 @@ class RESCAL_SMKGE(torch.nn.Module):
 
                 if(init=="normalized"): # Spectral clustering for symmetric normalized laplacian
                     # D^-(1/2) L D^-(1/2)
+                    E_weigthed = (E_weigthed + E_weigthed.T)/2
+                    diags = E_weigthed.sum(axis=1).flatten()
+                    D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
                     tem=DH @ (L @ DH)
                     _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim,which='SA') # h for the symmetry
                     X = eig_vect.real
@@ -70,6 +73,9 @@ class RESCAL_SMKGE(torch.nn.Module):
 
                 elif(init=="left_normalized"): # Spectral clustering for left normalized laplacian
                     # D^-1 L 
+                    E_weigthed = (E_weigthed + E_weigthed.T)/2
+                    diags = E_weigthed.sum(axis=1).flatten()
+                    D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
                     n, m = E_weigthed.shape
                     diags = E_weigthed.sum(axis=1).flatten()
                     D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
