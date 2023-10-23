@@ -31,7 +31,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             )
         else:
             # Sum over the relations
-            E = torch.sparse_coo_tensor(edges,self.__weights)
+            E = torch.sparse_coo_tensor(edges,self.__weights,[self.__nodes_num,self.__relations_num,self.__nodes_num])
             E_weigthed = torch.sparse.sum(E, dim=1)
             E_weigthed = sp.sparse.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)
 
