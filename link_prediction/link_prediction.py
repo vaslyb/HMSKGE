@@ -54,7 +54,7 @@ class LinkPrediction(GraphBase):
         else:
             return test_samples, test_labels
             
-    def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations):
+    def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations, betta, gamma):
         # Calculating ei*Rij*ej for each edge
         features = list()
         for i in range(len(edges)):
@@ -72,6 +72,7 @@ class LinkPrediction(GraphBase):
                                     )
                                 ,vec2.t().float()
                                 ))
+            result = result + betta[int(edge[0])] + gamma[int(edge[2])]
             features.append(result)
 
         return features
@@ -125,7 +126,7 @@ class LinkPrediction(GraphBase):
         
         return mr.item(), mrr.item(), hits1.item(), hits3.item(), hits10.item()
 
-    def predict(self, embedding_entity_path, embedding_relation_path, test_samples, test_labels,fold):
+    def predict(self, betta=None, gamma= None, embedding_entity_path, embedding_relation_path, test_samples, test_labels,fold):
         # CV mode or not
         if(fold==0):
             embeddings_entities = {}
@@ -138,14 +139,18 @@ class LinkPrediction(GraphBase):
                     tokens = line.strip().split()
                     embeddings_entities[tokens[0]] = [float(v) for v in tokens[1:]]
         else:   
-            embeddings_entities = embedding_entity_path
             embeddings_relations = embedding_relation_path
-            embeddings_entities = {i: list(sublist) for i, sublist in enumerate(embeddings_entities)}
+            embeddings_entities = {i: list(sublist) for i, sublist in enumerate(embedding_entity_path)}
+            betta = {i: list(sublist) for i, sublist in enumerate(betta)}
+            gamma = {i: list(sublist) for i, sublist in enumerate(gamma)}
+
         # Take the predictions from the model
         test_preds = self.extract_scalar_from_embeddings(
             edges=test_samples,
             embeddings_entities = embeddings_entities,
-            embeddings_relations = embeddings_relations
+            embeddings_relations = embeddings_relations,
+            betta = betta,
+            gamma = gamma
             )
 
         # Calculate the metrics of our model

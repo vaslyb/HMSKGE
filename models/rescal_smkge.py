@@ -96,13 +96,14 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
         self.__batch_size = batch_size if batch_size else self.__nodes_num
-        self.__learning_rate = lr
+        self.__learning_rate = lr/torch.square(float(self.__batch_size))
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
 
     # Bernoulli implementation
 
-    def get_bernoulli(self, edges, weights, nodes=None): 
+    def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):
+
         # Parameters e and R
         r = self.__R 
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
@@ -120,20 +121,15 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         # log(1+exp(eRe^T))) with constraint 20
         second_term = torch.nn.Softplus()(j).sum()
-        
-        return -first_term + second_term
-
-
-    def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):
 
         # Loss = - (A*h - log(1 + exp(h)))
-        loss = self.get_bernoulli(edges=edges,weights=weights, nodes=nodes)
+        loss = -first_term + second_term
 
         return loss
 
     # Poisson Implementation
     
-    def get_poisson(self, edges, weights, nodes=None):
+    def get_neg_likelihood_poisson(self, edges, weights, nodes=None):
 
         # Parameters e and R
         r = self.__R 
@@ -142,19 +138,18 @@ class RESCAL_SMKGE(torch.nn.Module):
         # eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
-        j = torch.nn.functional.normalize(j)
-   
+        if(self.__random_effect):
+            beta = beta.view(-1, 1, 1)
+            gamma = gamma.view(1,1,-1)
+            j = j + beta + gamma   
         # exp(eRe^T)
         second_term = torch.exp(j).sum()
 
         # A * eRe^T
         first_term = (a*j).sum()
-        return -first_term + second_term
-    
-    def get_neg_likelihood_poisson(self, edges, weights, nodes=None):
 
         # Loss = - A*eRe^T + exp(eRe^T) 
-        loss = self.get_poisson(edges=edges, weights=weights, nodes=nodes)
+        loss = -first_term + second_term
         
         return loss
 
@@ -231,7 +226,10 @@ class RESCAL_SMKGE(torch.nn.Module):
 
     def get_params(self):
 
-        return self.__R, self.__e
+        if(self.__random_effect)
+            return self.__R, self.__e, self.__beta, self.__gamma
+        else:
+            return self.__R, self.__e
 
     def save(self, path):
 

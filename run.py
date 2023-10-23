@@ -295,7 +295,10 @@ def process_fold(args):
                     pickle.dump(loss, file)
                     
             # get the embeddings
-            embedding_relation, embedding_entity = rescal.get_params()
+            if(args.effects):
+                embedding_relation, embedding_entity, betta, gamma = rescal.get_params()                
+            else:
+                embedding_relation, embedding_entity = rescal.get_params()
 
         lp = LinkPrediction()
 
@@ -305,6 +308,7 @@ def process_fold(args):
         test_samples, test_labels = lp.prepare_dataset(_,1)
         # Make the predictions
         scores = lp.predict(
+            betta = betta, gamma = gamma,
             embedding_entity_path=embedding_entity,
             embedding_relation_path=embedding_relation,
             test_samples=test_samples, test_labels=test_labels,
