@@ -26,7 +26,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__device = device
         self.__approximation_type = approximation
         if ((device == torch.device("cuda:0")) and init!="random"):
-            self.__e = torch.load(init_path+"/intialization.pt",map_location=self.__device)
+            self.__e = torch.load(init_path+"/initialization.pt",map_location=self.__device)
             self.__e = torch.nn.Parameter(self.__e, requires_grad=True)
         elif(init=="random"):
             self.__e = torch.nn.Parameter(
