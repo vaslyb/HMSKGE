@@ -279,7 +279,13 @@ class RESCAL_SMKGE(torch.nn.Module):
         epochs = list(range(1, len(loss_values) + 1))
 
         fig = go.Figure(data=go.Scatter(x=epochs, y=loss_values, mode='lines'))
-        fig.update_layout(title='Loss Over Epochs', xaxis_title='Epochs', yaxis_title='Loss')
+        fig.update_layout(title='Loss Over Epochs', xaxis_title='Epochs', yaxis_title='Loss',
+            yaxis=dict(
+                range=[0, 1],
+                tickvals=[0, 0.1, 0.2, 0.3,  0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], 
+                ticktext=['0', '0.1', '0.2', '0.3',  '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1'], 
+        	) 
+        )
 
         new_directory = plot_path.split('loss.png')[0]
         if not os.path.exists(new_directory):

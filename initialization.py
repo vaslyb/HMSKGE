@@ -41,9 +41,7 @@ edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
 edges = torch.cat((edges_train,edges_test),1)
 nodes_num = torch.max(torch.max(edges[0]),torch.max(edges[2])) + 1
 relations_num = torch.max(edges[1]) + 1
-
 weights = torch.ones((edges.shape[1],), dtype=torch.float) 
-print(nodes_num)
 E = torch.sparse_coo_tensor(edges,weights,[nodes_num,relations_num,nodes_num])
 E_weigthed = torch.sparse.sum(E, dim=1)
 E_weigthed = sp.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)
@@ -79,7 +77,7 @@ else:
         diags = E_weigthed.sum(axis=1).flatten()
         D = sp.spdiags(diags, [0], m, n, format="csr")
         tem=DH @ (L @ DH)
-        _, eig_vect = sp.linalg.eigsh(tem,arfs.dim,which='SA') # h for the symmetry
+        _, eig_vect = sp.linalg.eigsh(tem,args.dim,which='SA') # h for the symmetry
         X = eig_vect.real
         rows_norm = np.linalg.norm(X, axis=1,ord=2)
         U_norm =torch.tensor((X.T / rows_norm).T,dtype=torch.float)
