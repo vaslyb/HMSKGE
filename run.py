@@ -31,7 +31,7 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        '--effects', type=bool, default=True, required=False, help="Whether to use random effects or not"
+        '--effects', type=bool, default=False, required=False, help="Whether to use random effects or not"
     )
 
     subparsers = parser.add_subparsers(help='the name of the procedure',
@@ -281,11 +281,11 @@ def process_fold(args):
             embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,max_relation,args.dim)
         else:
             # Initialize the model
-
             rescal = RESCAL_SMKGE(
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-                device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init,random_effects=args.effects
+                device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init,random_effects=args.effects, init_path = args.save_path
             )
+
             # Learn the embeddings
             loss, _ = rescal.learn()
 
@@ -296,7 +296,7 @@ def process_fold(args):
                     
             # get the embeddings
             if(args.effects):
-                embedding_relation, embedding_entity, betta, gamma = rescal.get_params()                
+                embedding_relation, embedding_entity, beta, gamma = rescal.get_params()                
             else:
                 embedding_relation, embedding_entity = rescal.get_params()
 
@@ -312,7 +312,7 @@ def process_fold(args):
                 embedding_entity_path=embedding_entity,
                 embedding_relation_path=embedding_relation,
                 test_samples=test_samples, test_labels=test_labels,
-                fold=1, betta = betta, gamma = gamma,
+                fold=1, beta = beta, gamma = gamma,
 
                 )
         else:

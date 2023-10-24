@@ -54,7 +54,7 @@ class LinkPrediction(GraphBase):
         else:
             return test_samples, test_labels
             
-    def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations, betta=None, gamma=None):
+    def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations, beta=None, gamma=None):
         # Calculating ei*Rij*ej for each edge
         features = list()
         for i in range(len(edges)):
@@ -72,8 +72,8 @@ class LinkPrediction(GraphBase):
                                     )
                                 ,vec2.t().float()
                                 ))
-            if (betta!=None):
-                result = float(result + betta[int(edge[0])] + gamma[int(edge[2])])
+            if (beta!=None):
+                result = float(result + beta[int(edge[0])] + gamma[int(edge[2])])
             features.append(result)
 
         return features
@@ -127,7 +127,7 @@ class LinkPrediction(GraphBase):
         
         return mr.item(), mrr.item(), hits1.item(), hits3.item(), hits10.item()
 
-    def predict(self, embedding_entity_path, embedding_relation_path, test_samples, test_labels, fold, betta=None, gamma= None):
+    def predict(self, embedding_entity_path, embedding_relation_path, test_samples, test_labels, fold, beta=None, gamma= None):
         # CV mode or not
         if(fold==0):
             embeddings_entities = {}
@@ -142,17 +142,17 @@ class LinkPrediction(GraphBase):
         else:   
             embeddings_relations = embedding_relation_path
             embeddings_entities = {i: list(sublist) for i, sublist in enumerate(embedding_entity_path)}
-            if(betta!=None):
-                betta = {i: scalar for i, scalar in enumerate(betta)}
+            if(beta!=None):
+                beta = {i: scalar for i, scalar in enumerate(beta)}
                 gamma = {i: scalar for i, scalar in enumerate(gamma)}
 
         # Take the predictions from the model
-        if(betta!=None):
+        if(beta!=None):
             test_preds = self.extract_scalar_from_embeddings(
                 edges=test_samples,
                 embeddings_entities = embeddings_entities,
                 embeddings_relations = embeddings_relations,
-                betta = betta,
+                beta = beta,
                 gamma = gamma
                 )
         else:

@@ -9,7 +9,7 @@ import scipy as sp
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
-                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False):
+                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,init_path = None):
         
         super(RESCAL_SMKGE, self).__init__()
         self.__random_effect = random_effects
@@ -25,7 +25,9 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
         self.__device = device
         self.__approximation_type = approximation
-        if(init=="random"):
+        if ((device == torch.device("cuda:0")) and init!="random"):
+            self.__e = torch.load(init_path+"/intialization.pt")
+        elif(init=="random"):
             self.__e = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )
@@ -113,14 +115,18 @@ class RESCAL_SMKGE(torch.nn.Module):
         # Parameters e and R
         r = self.__R 
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
-        beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
-        gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
+
         # eRe^T
         j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
+        
+        # Random effects
         if(self.__random_effect):
+            beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
+            gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
             beta = beta.view(-1, 1, 1)
             gamma = gamma.view(1,1,-1)
             j = j + beta + gamma
+
         # A * eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         first_term = (a*j).sum()
@@ -145,9 +151,12 @@ class RESCAL_SMKGE(torch.nn.Module):
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
         if(self.__random_effect):
-            beta = beta.view(-1, 1, 1)
-            gamma = gamma.view(1,1,-1)
+            beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
+            gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
+            beta = self.__beta.view(-1, 1, 1)
+            gamma = self.__gamma.view(1,1,-1)
             j = j + beta + gamma   
+
         # exp(eRe^T)
         second_term = torch.exp(j).sum()
 
