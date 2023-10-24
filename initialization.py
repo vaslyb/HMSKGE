@@ -24,13 +24,12 @@ def graph_to_list(args, dataset_path):
     edges, weights = [],[]
     with open(dataset_path, 'r') as f:    
         for line in f.readlines():
-
             tokens = line.strip().split()
-            u, v = int(tokens[0]), int(tokens[1])
+
+            u, r, v = int(tokens[0]), int(tokens[1]), int(tokens[2])
+
             # Add the edge
-            edges.append([u,1,v])
-            if len(tokens) > 2:
-                weights.append(float(tokens[2]))
+            edges.append([u, r, v])
 
     edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
     weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
@@ -40,12 +39,11 @@ def graph_to_list(args, dataset_path):
 edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
 edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
 edges = torch.cat((edges_train,edges_test),1)
-
-nodes_num = torch.max(edges) + 1
+nodes_num = torch.max(torch.max(edges[0]),torch.max(edges[2])) + 1
 relations_num = torch.max(edges[1]) + 1
 
 weights = torch.ones((edges.shape[1],), dtype=torch.float) 
-
+print(nodes_num)
 E = torch.sparse_coo_tensor(edges,weights,[nodes_num,relations_num,nodes_num])
 E_weigthed = torch.sparse.sum(E, dim=1)
 E_weigthed = sp.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)

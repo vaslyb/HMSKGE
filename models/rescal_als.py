@@ -99,7 +99,7 @@ class RESCAL_ALS():
         return E, R
 
 
-    def _updateE(self, X, E, R, P, Z, lmbdaA):
+    def _updateE(self, X, E, R, P, Z, lmbdaE):
         """Update step for E"""
         self._log.debug('Updating E')
         n, rank = E.shape
@@ -112,7 +112,7 @@ class RESCAL_ALS():
             E += torch.mm(R[i], torch.mm(EtE, R[i].T)) + torch.mm(R[i].T, torch.mm(EtE, R[i]))
 
         # regularization
-        I = lmbdaA * torch.eye(rank, dtype= E.dtype)
+        I = lmbdaE * torch.eye(rank, dtype= E.dtype)
 
         # attributes
         for i in range(len(Z)):
