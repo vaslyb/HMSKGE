@@ -105,7 +105,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
         self.__batch_size = batch_size if batch_size else self.__nodes_num
-        self.__learning_rate = lr/float(self.__batch_size)
+        self.__learning_rate = lr
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
 
