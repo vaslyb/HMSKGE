@@ -222,13 +222,14 @@ def process_fold(args):
     total_scores['HITS@3'] = 0
     total_scores['HITS@10'] = 0
 
+    edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
+    edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
+    edges = torch.cat((edges_train,edges_test),1).T
+    edges=edges[torch.randperm(edges.size()[0])].T
     for num_fold in range(args.num_folds):
 
         scores = dict() 
         # Load the data
-        edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
-        edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
-        edges = torch.cat((edges_train,edges_test),1)
 
         # Split the data
         fold_size = int(len(edges[0])/args.num_folds)

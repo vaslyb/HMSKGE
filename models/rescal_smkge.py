@@ -136,7 +136,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         second_term = torch.nn.Softplus()(j).sum()
 
         # Loss = - (A*h - log(1 + exp(h)))
-        loss = -first_term + second_term
+        loss = (-first_term + second_term) / self.__batch_size**2
 
         return loss
 
@@ -165,7 +165,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         first_term = (a*j).sum()
 
         # Loss = - A*eRe^T + exp(eRe^T) 
-        loss = -first_term + second_term
+        loss = (-first_term + second_term) / self.__batch_size**2
         
         return loss
 
