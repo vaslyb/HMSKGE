@@ -154,9 +154,9 @@ class RESCAL_SMKGE(torch.nn.Module):
         if(self.__random_effect):
             beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
             gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-            beta = self.__beta.view(-1, 1, 1)
-            gamma = self.__gamma.view(1,1,-1)
-            j = j + beta + gamma   
+            beta = beta.view(-1, 1, 1)
+            gamma = gamma.view(1,1,-1)
+            j = j + beta + gamma
 
         # exp(eRe^T)
         second_term = torch.exp(j).sum()
@@ -279,12 +279,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         epochs = list(range(1, len(loss_values) + 1))
 
         fig = go.Figure(data=go.Scatter(x=epochs, y=loss_values, mode='lines'))
-        fig.update_layout(title='Loss Over Epochs', xaxis_title='Epochs', yaxis_title='Loss',
-            yaxis=dict(
-                range=[0, 1],
-                tickvals=[0, 0.1, 0.2, 0.3,  0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], 
-                ticktext=['0', '0.1', '0.2', '0.3',  '0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '1'], 
-        	) 
+        fig.update_layout(title='Loss Over Epochs', xaxis_title='Epochs', yaxis_title='Loss'
         )
 
         new_directory = plot_path.split('loss.png')[0]
