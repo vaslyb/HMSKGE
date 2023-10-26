@@ -19,7 +19,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             self.__nodes_num = max_node
             self.__relations_num = max_rel
         else:
-            self.__nodes_num = torch.max(self.__edges) + 1
+            self.__nodes_num = torch.max(torch.max(self.__edges)[0],torch.max(self.__edges)[2]) + 1
             self.__relations_num = torch.max(self.__edges[1]) + 1
         self.__dim = dim
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
