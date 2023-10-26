@@ -243,7 +243,7 @@ def process_fold(args):
         edges_test = splits[(num_fold+(args.num_folds - 1))%args.num_folds]
 
         print("Fold: ",num_fold)
-        max_node = torch.max(torch.max(edges[0],torch.max(edges[1])))+1
+        max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
         max_relation = torch.max(edges[1])+1
 
         if(args.prop_func == "als"):
