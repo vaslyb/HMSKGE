@@ -222,14 +222,14 @@ def process_fold(args):
     total_scores['HITS@3'] = 0
     total_scores['HITS@10'] = 0
 
+    # Load data
     edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
-    edges=edges[torch.randperm(edges.size()[0])].T
+    edges = edges[torch.randperm(edges.size()[0])].T
     for num_fold in range(args.num_folds):
 
         scores = dict() 
-        # Load the data
 
         # Split the data
         fold_size = int(len(edges[0])/args.num_folds)
@@ -238,9 +238,9 @@ def process_fold(args):
             splits.append(fold.to(device))
         init_edge = torch.tensor([],dtype=torch.int) 
         for i in range((args.num_folds-1)):
-            init_edge = torch.cat((init_edge,splits[i%args.num_folds]),dim=1)
+            init_edge = torch.cat((init_edge,splits[(i+num_fold)%args.num_folds]),dim=1)
         edges_train = init_edge
-        edges_test = splits[(num_fold+(args.num_folds - 1))%args.num_folds]
+        edges_test = splits[(num_fold + args.num_folds)%args.num_folds]
 
         print("Fold: ",num_fold)
         max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
@@ -313,8 +313,7 @@ def process_fold(args):
                 embedding_entity_path=embedding_entity,
                 embedding_relation_path=embedding_relation,
                 test_samples=test_samples, test_labels=test_labels,
-                fold=1, beta = beta, gamma = gamma,
-
+                fold=1, beta = beta, gamma = gamma
                 )
         else:
             scores = lp.predict(
