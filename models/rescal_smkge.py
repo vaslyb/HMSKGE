@@ -15,16 +15,14 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__random_effect = random_effects
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
-        if(max_node is not None):
-            self.__nodes_num = max_node
-            self.__relations_num = max_rel
-        else:
-            self.__nodes_num = torch.max(torch.max(self.__edges)[0],torch.max(self.__edges)[2]) + 1
-            self.__relations_num = torch.max(self.__edges[1]) + 1
+        self.__nodes_num = max_node
+        self.__relations_num = max_rel
         self.__dim = dim
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
         self.__device = device
         self.__approximation_type = approximation
+
+        # Initialization of the embeddings    
         if ((device == torch.device("cuda:0")) and init!="random"):
             self.__e = torch.load(init_path+"/initialization.pt",map_location=self.__device)
             self.__e = torch.nn.Parameter(self.__e, requires_grad=True)
@@ -33,7 +31,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )
         else:
-            # Sum over the relations
+            # Sum over the relations, cannot run with GPUs
             E = torch.sparse_coo_tensor(edges,self.__weights,[self.__nodes_num,self.__relations_num,self.__nodes_num])
             E_weigthed = torch.sparse.sum(E, dim=1)
             E_weigthed = sp.sparse.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)
@@ -92,6 +90,11 @@ class RESCAL_SMKGE(torch.nn.Module):
                     U_norm = torch.tensor(eig_vect.real,dtype=torch.float)
 
             self.__e = torch.nn.Parameter(U_norm, requires_grad=True)
+        self.__R = torch.nn.Parameter(
+            2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
+        )
+
+        # RE-RESCAL
         if(self.__random_effect):
             self.__beta = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
@@ -99,9 +102,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             self.__gamma = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
             )
-        self.__R = torch.nn.Parameter(
-            2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
-        )
+
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
         self.__batch_size = batch_size if batch_size else self.__nodes_num
@@ -151,6 +152,8 @@ class RESCAL_SMKGE(torch.nn.Module):
         # eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
         j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
+       
+        # Random effects
         if(self.__random_effect):
             beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
             gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)

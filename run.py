@@ -151,10 +151,11 @@ def process_train(args):
     batch_size = args.batch_size
     lr = args.lr 
     edges, _ = graph_to_list(args, dataset_path)
-
+    max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
+    max_relation = torch.max(edges[1])+1
     rescal = RESCAL_SMKGE(
         edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-        device=torch.device(device), random_effect=args.effects
+        device=torch.device(device), random_effect=args.effects, max_node=max_node, max_rel=max_relation, init=args.init, init_path = save_path
     )
 
     loss = list()
@@ -203,14 +204,17 @@ def process_eval(args):
             scores = lp.predict(
                 embedding_entity_path=embedding_entity,
                 embedding_relation_path=embedding_relation,
-                test_samples=test_samples, test_labels=test_labels,
-                fold=1, beta = embedding_beta, gamma = embedding_gamma
+                test_samples=test_samples, 
+                test_labels=test_labels,
+                fold=1, beta = embedding_beta, 
+                gamma = embedding_gamma
                 )
         else:
             scores = lp.predict(
                 embedding_entity_path=embedding_entity,
                 embedding_relation_path=embedding_relation,
-                test_samples=test_samples, test_labels=test_labels,
+                test_samples=test_samples, 
+                test_labels=test_labels,
                 fold=1
                 )
         json_string = json.dumps(scores, indent=4)  
@@ -254,7 +258,7 @@ def process_fold(args):
         for i in range((args.num_folds-1)):
             init_edge = torch.cat((init_edge,splits[(i+num_fold)%args.num_folds]),dim=1)
         edges_train = init_edge
-        edges_test = splits[(num_fold + args.num_folds)%args.num_folds]
+        edges_test = splits[(num_fold + args.num_folds-1)%args.num_folds]
 
         print("Fold: ",num_fold)
         max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
@@ -354,6 +358,9 @@ def process_fold(args):
     total_scores['HITS@1'] = total_scores['HITS@1']/args.num_folds
     total_scores['HITS@3'] = total_scores['HITS@3']/args.num_folds
     total_scores['HITS@10'] = total_scores['HITS@10']/args.num_folds
+
+    print("Overall results")
+    print(total_scores)
 
     if not os.path.exists(args.save_path):
         os.makedirs(args.save_path) 

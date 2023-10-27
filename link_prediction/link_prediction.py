@@ -92,14 +92,15 @@ class LinkPrediction(GraphBase):
         rank2 = list()
         embeddings_entities = torch.tensor(list(embeddings_entities.values()),dtype=torch.float32)
         for sample in pos_test_samples:
-            props1 = torch.matmul(
+            # Calculate the values for (i,k,*)
+            val1 = torch.matmul(
                         torch.matmul(
                             embeddings_entities[sample[0]].float(), 
                             embeddings_relations[:,sample[1],:]).float()
                         ,embeddings_entities.t().float()
                         )
-
-            props2 = torch.matmul(
+            # Calculate the values for (*,k,j)
+            val2 = torch.matmul(
                         torch.matmul(
                             embeddings_entities[sample[2]].float(), 
                             embeddings_relations[:,sample[1],:]).float()
@@ -107,9 +108,9 @@ class LinkPrediction(GraphBase):
                         )
 
             # Calculate rank1
-            rank1.append(int(torch.where(torch.argsort(props1,descending=True) == sample[2])[0][0] + 1))
+            rank1.append(int(torch.where(torch.argsort(val1,descending=True) == sample[2])[0][0] + 1))
             # Calculate rank2
-            rank2.append(int(torch.where(torch.argsort(props2,descending=True) == sample[0])[0][0] + 1))
+            rank2.append(int(torch.where(torch.argsort(val2,descending=True) == sample[0])[0][0] + 1))
 
         rank1_tensor = torch.tensor(rank1, dtype=torch.float32)
         rank2_tensor = torch.tensor(rank2, dtype=torch.float32)
@@ -165,7 +166,6 @@ class LinkPrediction(GraphBase):
         # Calculate the metrics of our model
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         precision, recall, _ = precision_recall_curve(y_true=test_labels, probas_pred=test_preds)
-        # Use AUC function to calculate the area under the curve of precision recall curve
         auc_precision_recall = auc(recall, precision)
         mr,mrr,hits1,hits3,hits10 = self.metrics_rank(test_samples, test_labels, embeddings_entities, embeddings_relations)
 
