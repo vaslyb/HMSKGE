@@ -167,8 +167,11 @@ def process_train(args):
         pickle.dump(loss, file)
     # Save the model
     rescal.save(path=save_path)
-    # Save the embeddings
-    rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings")
+    if(args.effects):
+        rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings", path_beta=save_path + "/beta.embeddings", path_gamma=save_path + "/gamma.embeddings")
+    else:
+        # Save the embeddings
+        rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings")
 
 def process_eval(args):
 
@@ -195,11 +198,13 @@ def process_eval(args):
         embedding_relation = args.directory + "relation.embeddings"
         test_samples, test_labels = lp.read_samples(samples_file_path)
         if(args.effects):
+            embedding_beta = args.directory + "beta.embeddings"
+            embedding_gamma = args.directory + "gamma.embeddings"
             scores = lp.predict(
                 embedding_entity_path=embedding_entity,
                 embedding_relation_path=embedding_relation,
                 test_samples=test_samples, test_labels=test_labels,
-                fold=1, beta = beta, gamma = gamma
+                fold=1, beta = embedding_beta, gamma = embedding_gamma
                 )
         else:
             scores = lp.predict(
@@ -257,7 +262,7 @@ def process_fold(args):
 
         if(args.prop_func == "als"):
 
-            # Transform data to desirable format
+            # Transform data to desirable format, list of sparse matrices
 
             triplets_by_relation = {}
             for subject, relation, object in edges_train.T:

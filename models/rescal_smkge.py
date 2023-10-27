@@ -265,7 +265,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         torch.save([kwargs, self.state_dict()], path+"/model.pt")
         print(f"\t+ Completed.")
 
-    def save_embs(self, path_ent, path_rel):
+    def save_embs(self, path_ent, path_rel,path_beta=None,path_gamma=None):
 
         with open(path_ent, 'w') as f:
             f.write(f"{self.__nodes_num} {self.__dim}\n")
@@ -273,6 +273,15 @@ class RESCAL_SMKGE(torch.nn.Module):
                 f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__e[i, :])))
         with open(path_rel, 'w') as f:
             torch.save(self.__R.detach(), path_rel)
+        if(path_beta!=None and path_gamma!=None):
+            with open(path_beta, 'w') as f:
+                f.write(f"{self.__nodes_num} {self.__dim}\n")
+                for i in range(self.__nodes_num):
+                    f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__beta[i, :])))
+            with open(path_gamma, 'w') as f:
+                f.write(f"{self.__nodes_num} {self.__dim}\n")
+                for i in range(self.__nodes_num):
+                    f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__gamma[i, :])))
 
     def plot(self,loss_values, plot_path):
         
