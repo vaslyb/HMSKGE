@@ -37,7 +37,7 @@ class LinkPrediction(GraphBase):
                     test_neg_samples.append([one_ran, edge_ran, two_ran])
                     existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
                     count += 1
-
+        
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples
         test_labels = [True for _ in test_pos_samples]  + [False for _ in test_neg_samples] 
@@ -55,7 +55,7 @@ class LinkPrediction(GraphBase):
             return test_samples, test_labels
             
     def extract_scalar_from_embeddings(self, edges, embeddings_entities, embeddings_relations, beta=None, gamma=None):
-        # Calculating ei*Rij*ej for each edge
+        # Calculating ei*Rij*ej^T for each edge
         features = list()
         for i in range(len(edges)):
             edge = edges[i]
@@ -107,9 +107,9 @@ class LinkPrediction(GraphBase):
                         )
 
             # Calculate rank1
-            rank1.append(int(torch.where(torch.argsort(props1) == sample[2])[0][0] + 1))
+            rank1.append(int(torch.where(torch.argsort(props1,descending=True) == sample[2])[0][0] + 1))
             # Calculate rank2
-            rank2.append(int(torch.where(torch.argsort(props2) == sample[0])[0][0] + 1))
+            rank2.append(int(torch.where(torch.argsort(props2,descending=True) == sample[0])[0][0] + 1))
 
         rank1_tensor = torch.tensor(rank1, dtype=torch.float32)
         rank2_tensor = torch.tensor(rank2, dtype=torch.float32)

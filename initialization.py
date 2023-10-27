@@ -42,6 +42,8 @@ edges = torch.cat((edges_train,edges_test),1)
 nodes_num = torch.max(torch.max(edges[0]),torch.max(edges[2])) + 1
 relations_num = torch.max(edges[1]) + 1
 weights = torch.ones((edges.shape[1],), dtype=torch.float) 
+
+# Create the sparse tensor
 E = torch.sparse_coo_tensor(edges,weights,[nodes_num,relations_num,nodes_num])
 E_weigthed = torch.sparse.sum(E, dim=1)
 E_weigthed = sp.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)
@@ -66,7 +68,7 @@ else:
     if(args.init=="chung_normalized"): # Spectral clustering algorithms for directed graphs
         # ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
         tem=((DH @ (L @ DH)) + (DH @ (np.transpose(L) @ DH)))/2
-        _, eig_vect = scipy.sparse.linalg.eigsh(tem,args.dim,which='SA') # h for the symmetry
+        _, eig_vect = scipy.sparse.linalg.eigsh(tem, args.dim,which='SA') # h for the symmetry
         X = eig_vect.real
         rows_norm = np.linalg.norm(X, axis=1,ord=2)
         U_norm =torch.tensor((X.T / rows_norm).T,dtype=torch.float)    
@@ -76,7 +78,7 @@ else:
         E_weigthed = (E_weigthed + E_weigthed.T)/2
         diags = E_weigthed.sum(axis=1).flatten()
         D = sp.spdiags(diags, [0], m, n, format="csr")
-        tem=DH @ (L @ DH)
+        tem = DH @ (L @ DH)
         _, eig_vect = sp.linalg.eigsh(tem,args.dim,which='SA') # h for the symmetry
         X = eig_vect.real
         rows_norm = np.linalg.norm(X, axis=1,ord=2)

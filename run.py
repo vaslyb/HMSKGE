@@ -194,11 +194,20 @@ def process_eval(args):
         embedding_entity = args.directory + "entity.embeddings"
         embedding_relation = args.directory + "relation.embeddings"
         test_samples, test_labels = lp.read_samples(samples_file_path)
-        scores = lp.predict(
-            embedding_entity_path=embedding_entity,
-            embedding_relation_path=embedding_relation,
-            test_samples=test_samples, test_labels=test_labels,fold=0
-            )
+        if(args.effects):
+            scores = lp.predict(
+                embedding_entity_path=embedding_entity,
+                embedding_relation_path=embedding_relation,
+                test_samples=test_samples, test_labels=test_labels,
+                fold=1, beta = beta, gamma = gamma
+                )
+        else:
+            scores = lp.predict(
+                embedding_entity_path=embedding_entity,
+                embedding_relation_path=embedding_relation,
+                test_samples=test_samples, test_labels=test_labels,
+                fold=1
+                )
         json_string = json.dumps(scores, indent=4)  
 
         with open(args.save_path+"results.json", "w") as json_file:
@@ -283,8 +292,10 @@ def process_fold(args):
         else:
             # Initialize the model
             rescal = RESCAL_SMKGE(
-                edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-                device=torch.device(device),max_node=max_node,max_rel=max_relation, init=args.init,random_effects=args.effects, init_path = args.save_path
+                edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+                , spe=steps_per_epoch, approximation=args.prop_func, device=torch.device(device),
+                max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
+                init_path = args.save_path
             )
 
             # Learn the embeddings
