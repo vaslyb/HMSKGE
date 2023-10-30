@@ -154,29 +154,77 @@ def process_train(args):
     steps_per_epoch = args.spe
     batch_size = args.batch_size
     lr = args.lr 
-    edges, _ = graph_to_list(args, dataset_path)
+    edges_train, _ = graph_to_list(args, dataset_path+"/train.edgelist")
+    edges_test, _ = graph_to_list(args, dataset_path+"/test.edgelist")
+    edges = torch.cat((edges_train,edges_test),1).T
+    edges = edges[torch.randperm(edges.size()[0])].T
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
-    rescal = RESCAL_SMKGE(
-        edges=edges, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size, spe=steps_per_epoch, approximation=args.prop_func,
-        device=torch.device(device), random_effect=args.effects, max_node=max_node, max_rel=max_relation, init=args.init, init_path = save_path
-    )
+    
+    if(args.prop_func == "als"):
 
-    loss = list()
-    # Learn the embeddings
-    loss, _ = rescal.learn()
-    # Plot the loss
-    rescal.plot(loss,save_path)
-    # Save the loss
-    with open(args.save_path + "loss.pkl", 'wb') as file:
-        pickle.dump(loss, file)
-    # Save the model
-    rescal.save(path=save_path)
-    if(args.effects):
-        rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings", path_beta=save_path + "/beta.embeddings", path_gamma=save_path + "/gamma.embeddings")
+        # Transform data to desirable format, list of sparse matrices
+
+        triplets_by_relation = {}
+        for subject, relation, object in edges_train.T:
+            if int(relation) not in triplets_by_relation:
+                triplets_by_relation[int(relation)] = []
+            triplets_by_relation[int(relation)].append((subject, object))
+        if len(triplets_by_relation)!=max_relation:
+            for i in range(max_relation):
+                if i not in triplets_by_relation:
+                    triplets_by_relation[i] = [-1,-1]
+        T = list()
+        for relation, relation_triplets in triplets_by_relation.items():
+            if relation_triplets[0] == -1:
+
+                sparse_torch = torch.sparse.FloatTensor(*torch.Size([max_node , max_node]))
+                T.append(sparse_torch)
+            else:
+                # Extract row indices, column indices, and data for the sparse matrix
+                rows, cols = zip(*relation_triplets)
+                rows = torch.tensor([int(value) for value in rows], dtype=torch.float32)
+                cols = torch.tensor([int(value) for value in cols], dtype=torch.float32)
+            
+                data = torch.ones(len(rows), dtype=torch.float32)  
+                shape = (max_node, max_node)
+
+                sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
+                T.append(sparse_torch)
+        rescal = RESCAL_ALS(T, dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+
+        embedding_entity, embedding_relation = rescal.als()
+        embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(dim,max_relation,dim)
+        
+        with open(save_path, 'w') as f:
+            f.write(f"{max_node} {dim}\n")
+            for i in range(max_node):
+                f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in embedding_entity[i, :])))
+        with open(save_path, 'w') as f:
+            torch.save(embedding_relation, save_path)
     else:
-        # Save the embeddings
-        rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings")
+        # Initialize the model
+        rescal = RESCAL_SMKGE(
+            edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+            , spe=steps_per_epoch, approximation=args.prop_func, device=torch.device(device),
+            max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
+            init_path = args.save_path
+        )
+
+        # Learn the embeddings
+        loss, _ = rescal.learn(args.strategy)
+        # Plot the loss
+        rescal.plot(loss,save_path)
+        # Save the loss
+        with open(args.save_path + "loss.pkl", 'wb') as file:
+            pickle.dump(loss, file)
+        # Save the model
+        rescal.save(path=save_path)
+        if(args.effects):
+            rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings", path_beta=save_path + "/beta.embeddings", path_gamma=save_path + "/gamma.embeddings")
+        else:
+            # Save the embeddings
+            rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings")
 
 def process_eval(args):
 
@@ -312,7 +360,7 @@ def process_fold(args):
             )
 
             # Learn the embeddings
-            loss, _ = rescal.learn()
+            loss, _ = rescal.learn(args.strategy)
 
             if(num_fold + 1 == args.num_folds):
                 rescal.plot(loss,args.save_path)

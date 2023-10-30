@@ -172,40 +172,40 @@ class RESCAL_SMKGE(torch.nn.Module):
         
         return loss
 
-    def learn(self):
+    def learn(self,strategy):
 
         loss = list()
 
         for epoch in range(self.__epoch_num):
 
-            loss.append(float(self.__train_one_epoch(current_epoch=epoch)))
+            loss.append(float(self.__train_one_epoch(current_epoch=epoch, strategy = strategy)))
 
         return loss,self.__loss
 
-    def __train_one_epoch(self, current_epoch):
+    def __train_one_epoch(self, current_epoch, strategy):
 
         init_time = time.time()
+        if(strategy=="batching"):
+            total_batch_loss = 0
+            self.__loss.append([])
+            for _ in range(self.__steps_per_epoch):
+                batch_loss = self.__train_one_batch()
 
-        total_batch_loss = 0
-        self.__loss.append([])
-        for _ in range(self.__steps_per_epoch):
-            batch_loss = self.__train_one_batch()
+                self.__loss[-1].append(batch_loss)
 
-            self.__loss[-1].append(batch_loss)
+                total_batch_loss += batch_loss
 
-            total_batch_loss += batch_loss
+                # Set the gradients to 0
+                self.__optimizer.zero_grad()
 
-            # Set the gradients to 0
-            self.__optimizer.zero_grad()
+                # Backward pass
+                batch_loss.backward()
 
-            # Backward pass
-            batch_loss.backward()
+                # Perform a step
+                self.__optimizer.step()
 
-            # Perform a step
-            self.__optimizer.step()
-
-        # Get the average epoch loss
-        epoch_loss = total_batch_loss / float(self.__steps_per_epoch)
+            # Get the average epoch loss
+            epoch_loss = total_batch_loss / float(self.__steps_per_epoch)
         if not math.isfinite(epoch_loss):
             print(f"Epoch loss is {epoch_loss}, stopping training")
             sys.exit(1)
