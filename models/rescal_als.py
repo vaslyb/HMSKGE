@@ -104,12 +104,14 @@ class RESCAL_ALS():
         self._log.debug('Updating E')
         n, rank = E.shape
         F = torch.zeros((n, rank),dtype=E.dtype)
-        E = torch.zeros((rank, rank),dtype=E.dtype)
+        G = torch.zeros((rank, rank),dtype=E.dtype)
 
         EtE = torch.mm(E.T, E)
+        
         for i in range(len(X)):
+            print(X[i].shape,E.shape,R[i].shape)    
             F += torch.sparse.mm(X[i], torch.mm(E,R[i].t()).float()) + torch.sparse.mm(X[i].t(), torch.mm(E, R[i]).float())
-            E += torch.mm(R[i], torch.mm(EtE, R[i].T)) + torch.mm(R[i].T, torch.mm(EtE, R[i]))
+            G += torch.mm(R[i], torch.mm(EtE, R[i].T)) + torch.mm(R[i].T, torch.mm(EtE, R[i]))
 
         # regularization
         I = lmbdaE * torch.eye(rank, dtype= E.dtype)

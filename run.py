@@ -17,7 +17,7 @@ else:
 def parse_arguments():
     parser = ArgumentParser(description="Examples: \n",
                             formatter_class=RawTextHelpFormatter)
-
+    # General settings
     parser.add_argument(
         '--prop_func', type=str, required=True, help="The propability function"
     )
@@ -33,6 +33,10 @@ def parse_arguments():
     parser.add_argument(
         '--effects', type=bool, default=False, required=False, help="Whether to use random effects or not"
     )
+    parser.add_argument(
+        '--strategy', type=str, default="False", required=False, help="The strategy of training"
+    )
+
 
     subparsers = parser.add_subparsers(help='the name of the procedure',
                                        dest="procedure")
@@ -294,7 +298,7 @@ def process_fold(args):
 
                     sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
                     T.append(sparse_torch)
-            rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+            rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=100, lambda_R=100)
 
             embedding_entity, embedding_relation = rescal.als()
             embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,max_relation,args.dim)
