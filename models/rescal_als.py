@@ -109,7 +109,6 @@ class RESCAL_ALS():
         EtE = torch.mm(E.T, E)
         
         for i in range(len(X)):
-            print(X[i].shape,E.shape,R[i].shape)    
             F += torch.sparse.mm(X[i], torch.mm(E,R[i].t()).float()) + torch.sparse.mm(X[i].t(), torch.mm(E, R[i]).float())
             G += torch.mm(R[i], torch.mm(EtE, R[i].T)) + torch.mm(R[i].T, torch.mm(EtE, R[i]))
 

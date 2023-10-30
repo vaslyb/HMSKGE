@@ -292,13 +292,13 @@ def process_fold(args):
                     rows, cols = zip(*relation_triplets)
                     rows = torch.tensor([int(value) for value in rows], dtype=torch.float32)
                     cols = torch.tensor([int(value) for value in cols], dtype=torch.float32)
-
+                
                     data = torch.ones(len(rows), dtype=torch.float32)  
                     shape = (max_node, max_node)
 
                     sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
                     T.append(sparse_torch)
-            rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=100, lambda_R=100)
+            rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
             embedding_entity, embedding_relation = rescal.als()
             embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,max_relation,args.dim)
