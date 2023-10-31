@@ -6,12 +6,15 @@ import os
 import plotly.graph_objects as go
 import numpy as np
 import scipy as sp
+from link_prediction.link_prediction import LinkPrediction as lp
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
-                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,init_path = None):
+                 device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,
+                 init_path = None, strategy = "batching"):
         
         super(RESCAL_SMKGE, self).__init__()
+        self.__strategy = strategy
         self.__random_effect = random_effects
         self.__edges = edges.to(device)
         self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
@@ -21,18 +24,37 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
         self.__device = device
         self.__approximation_type = approximation
-
-        # Initialization of the embeddings    
-        if ((device == torch.device("cuda:0")) and init!="random"):
-            self.__e = torch.load(init_path+"/initialization.pt",map_location=self.__device)
-            self.__e = torch.nn.Parameter(self.__e, requires_grad=True)
-        elif(init=="random"):
-            self.__e = torch.nn.Parameter(
-                2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
+        # Parameters
+        self.__e = self.__initialize_embeddings(init, init_path)
+        self.__R = torch.nn.Parameter(
+            2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
+        )
+        self.__beta = None if self.__random_effect is False else torch.nn.Parameter(
+                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
             )
+        self.__gamma = None if self.__random_effect is False else torch.nn.Parameter(
+                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
+            )
+        self.__epoch_num = epoch_num
+        self.__steps_per_epoch = spe
+        self.__batch_size = batch_size if batch_size else self.__nodes_num
+        self.__learning_rate = lr
+        self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
+        self.__loss = []
+
+    def __initialize_embeddings(self, init, init_path):
+
+        # Initialization of the embeddings 
+        if(init=="random"):
+            e = torch.nn.Parameter(
+                2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
+            )   
+        elif (self.__device == torch.device("cuda:0")):
+            e = torch.load(init_path+"/initialization.pt",map_location=self.__device)
+            e = torch.nn.Parameter(self.__e, requires_grad=True)
         else:
             # Sum over the relations, cannot run with GPUs
-            E = torch.sparse_coo_tensor(edges,self.__weights,[self.__nodes_num,self.__relations_num,self.__nodes_num])
+            E = torch.sparse_coo_tensor(self.__edges,self.__weights,[self.__nodes_num,self.__relations_num,self.__nodes_num])
             E_weigthed = torch.sparse.sum(E, dim=1)
             E_weigthed = sp.sparse.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)
 
@@ -88,38 +110,18 @@ class RESCAL_SMKGE(torch.nn.Module):
                     tem = DH @ L
                     _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR')
                     U_norm = torch.tensor(eig_vect.real,dtype=torch.float)
-
-            self.__e = torch.nn.Parameter(U_norm, requires_grad=True)
-        self.__R = torch.nn.Parameter(
-            2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
-        )
-
-        # RE-RESCAL
-        if(self.__random_effect):
-            self.__beta = torch.nn.Parameter(
-                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
-            )
-            self.__gamma = torch.nn.Parameter(
-                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
-            )
-
-        self.__epoch_num = epoch_num
-        self.__steps_per_epoch = spe
-        self.__batch_size = batch_size if batch_size else self.__nodes_num
-        self.__learning_rate = lr
-        self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
-        self.__loss = []
-
+            e = torch.nn.Parameter(U_norm, requires_grad=True)
+        return e
+        
     # Bernoulli implementation
 
     def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):
-
         # Parameters e and R
         r = self.__R 
         e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
-
+        
         # eRe^T
-        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
+        eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
         
         # Random effects
         if(self.__random_effect):
@@ -127,18 +129,35 @@ class RESCAL_SMKGE(torch.nn.Module):
             gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
             beta = beta.view(-1, 1, 1)
             gamma = gamma.view(1,1,-1)
-            j = j + beta + gamma
-
-        # A * eRe^T
-        a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
-        first_term = (a*j).sum()
-
+            eta = eta + beta + gamma
+            
         # log(1+exp(eRe^T))) with constraint 20
-        second_term = torch.nn.Softplus()(j).sum()
+        log_eta = torch.nn.Softplus()(eta)
+        if(self.__strategy=="batching"):
+            # A * eRe^T
+            a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
+            first_term = (a*eta).sum() 
+            second_term = log_eta.sum()
+            # Loss = - (A*h - log(1 + exp(h)))
 
-        # Loss = - (A*h - log(1 + exp(h)))
+        elif(self.__strategy=="case_control"):
+            # take only the links for the A * eRe^T - log(1+exp(eRe^T)))
+            edges_indices = [ (subject, relation, object) for subject, relation, object in self.__edges.T]  
+            first_term = torch.sum(eta[edges_indices]) - torch.sum(log_eta[edges_indices])
+            samples = self.sample_case_control()
+            # take only the non-links for the (N/n) - log(1+exp(eRe^T)))
+            second_term = 0 
+            for value in samples:
+                for sampled_edges in value:
+
+                    sampled_edges = [ (subject, relation, object) for subject, relation, object in sampled_edges]  
+                    number_edges = len(sampled_edges)
+                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[sampled_edges])
+       
+            second_term = second_term.sum()
+            
         loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
-
+            
         return loss
 
     # Poisson Implementation
@@ -151,7 +170,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         # eRe^T
         a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
-        j = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
+        eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
        
         # Random effects
         if(self.__random_effect):
@@ -159,35 +178,35 @@ class RESCAL_SMKGE(torch.nn.Module):
             gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
             beta = beta.view(-1, 1, 1)
             gamma = gamma.view(1,1,-1)
-            j = j + beta + gamma
+            eta = eta + beta + gamma
 
         # exp(eRe^T)
-        second_term = torch.exp(j).sum()
+        second_term = torch.exp(eta).sum()
 
         # A * eRe^T
-        first_term = (a*j).sum()
+        first_term = (a*eta).sum()
 
         # Loss = - A*eRe^T + exp(eRe^T) 
         loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
         
         return loss
 
-    def learn(self,strategy):
+    def learn(self):
 
         loss = list()
 
         for epoch in range(self.__epoch_num):
 
-            loss.append(float(self.__train_one_epoch(current_epoch=epoch, strategy = strategy)))
+            loss.append(float(self.__train_one_epoch(current_epoch=epoch)))
 
-        return loss,self.__loss
+        return loss, self.__loss
 
-    def __train_one_epoch(self, current_epoch, strategy):
+    def __train_one_epoch(self, current_epoch):
 
         init_time = time.time()
-        if(strategy=="batching"):
+        self.__loss.append([])
+        if(self.__strategy=="batching"):
             total_batch_loss = 0
-            self.__loss.append([])
             for _ in range(self.__steps_per_epoch):
                 batch_loss = self.__train_one_batch()
 
@@ -206,13 +225,32 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             # Get the average epoch loss
             epoch_loss = total_batch_loss / float(self.__steps_per_epoch)
+            
+        elif(self.__strategy=="case_control"):
+            self.__degree_per_node = self.count_degree()
+            self.__loss.append([])
+            for _ in range(self.__steps_per_epoch): 
+                epoch_loss =  self.__train_case_control()
+                
+                # Set the gradients to 0
+                self.__optimizer.zero_grad()
+
+                # Backward pass
+                epoch_loss.backward()
+
+                # Perform a step
+                self.__optimizer.step()
+                     
         if not math.isfinite(epoch_loss):
             print(f"Epoch loss is {epoch_loss}, stopping training")
             sys.exit(1)
 
         if (current_epoch % 10 == 0 or current_epoch == self.__epoch_num - 1):
             print(f"| Epoch = {current_epoch} | Loss/train: {epoch_loss} | Epoch Elapsed time: {time.time() - init_time}")
+        
         return epoch_loss
+
+    # Batch training
 
     def __train_one_batch(self):
 
@@ -233,7 +271,51 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         return average_batch_loss
 
-    def forward(self, edges, weights, nodes):
+    # Case Control
+    
+    # Calculate the degree of each node
+    def count_degree(self):
+        triplets_by_relation = {}
+        degrees = {}
+        for subject, relation, object in self.__edges.T:
+            if int(relation) not in triplets_by_relation:
+                triplets_by_relation[int(relation)] = []
+            triplets_by_relation[int(relation)].append((subject, object))
+        if len(triplets_by_relation) != self.__relations_num:
+            for i in range(self.__relations_num):
+                if i not in triplets_by_relation:
+                    triplets_by_relation[i] = [-1,-1]
+        for key,value in triplets_by_relation.items():
+            if value[0]!=-1:
+                degrees[key] = torch.bincount(torch.tensor(value).flatten(),minlength=self.__nodes_num)
+            else:
+                degrees[key] = torch.zeros(self.__nodes_num)
+        return degrees  
+    
+    # Sampling for each node and each relation
+    def sample_case_control(self, rank=5):
+        sampled_edges_per_relation = list()
+        for key, value in self.__degree_per_node.items():
+            sampled_edges_per_node = []
+            for count, degree in enumerate(value):
+                if(degree==0):
+                    sample_size = 5
+                else:
+                    sample_size = int(degree*rank)
+                sampled_nodes = lp.create_negative_samples(self, triplestore=self.__edges.T, test_set_size = sample_size, 
+                                                           node_id = count, edge_id = key, 
+                                                           nodes = self.__nodes_num, edges = self.__relations_num)
+                sampled_edges_per_node.append(sampled_nodes)
+            sampled_edges_per_relation.append(sampled_edges_per_node)
+        return sampled_edges_per_relation                   
+                    
+    def __train_case_control(self):
+        
+        loss = self.forward(edges=self.__edges, weights=self.__weights)
+        
+        return loss
+
+    def forward(self, edges, weights, nodes = None):
 
         # Compute the negative log-likelihood
         if(self.__approximation_type=="bernoulli"):

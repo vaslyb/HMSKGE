@@ -4,39 +4,69 @@ import pickle
 import torch
 from graphbase.graphbase import *
 import random
+from itertools import product
 
 class LinkPrediction(GraphBase):
 
     def __init__(self):
         GraphBase.__init__(self)
     
-    def create_edge_set(self,triplestore):
-    # Create a set of edges using frozensets for efficient edge existence checking
-        return {frozenset(edge) for edge in map(tuple, triplestore)}
+    def create_negative_samples(self, triplestore, test_set_size = None, node_id = -1, edge_id = -1, nodes = -1, edges = -1):
+        
+        existing_edges =  {frozenset(edge) for edge in map(tuple, triplestore)}
+        test_set_size = len(triplestore) if test_set_size is None else test_set_size
+        nodes = nodes if nodes != -1 else max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
+        edges = edges if edges != -1 else max(set(self.g_train[1])) + 1  
+        if (node_id>0):
+    
+            # Generate all possible combinations of values for one_ran, edge_ran, and two_ran
+            all_combinations = list(product([node_id], [edge_id], range(nodes)))
+            # Shuffle the list of combinations
+            random.shuffle(all_combinations)
 
+            # Initialize the test_neg_samples list
+            test_neg_samples = []
+
+            # Iterate through the shuffled combinations and ensure uniqueness
+            for combination in all_combinations:
+                if frozenset(combination) not in existing_edges:
+                    test_neg_samples.append(list(combination))
+                    existing_edges.add(frozenset(combination))
+                
+                # Break the loop when you have enough samples
+                if len(test_neg_samples) == test_set_size:
+                    break
+
+        else:
+        
+            # Generate all possible combinations of values for one_ran, edge_ran, and two_ran
+            all_combinations = list(product(range(nodes), range(edges), range(nodes)))
+
+            # Shuffle the list of combinations
+            random.shuffle(all_combinations)
+
+            # Initialize the test_neg_samples list
+            test_neg_samples = []
+
+            # Iterate through the shuffled combinations and ensure uniqueness
+            for combination in all_combinations:
+                if frozenset(combination) not in existing_edges:
+                    test_neg_samples.append(list(combination))
+                    existing_edges.add(frozenset(combination))
+                
+                # Break the loop when you have enough samples
+                if len(test_neg_samples) == test_set_size:
+                    break
+
+        return test_neg_samples
+    
     def prepare_dataset(self, target_folder,fold):
 
-      # Take positive samples
+        # Take positive samples
         test_pos_samples = self.g_test.t().tolist()
-      # Generate the negative samples
-        test_set_size = len(test_pos_samples)
-
-      # Find the non-edges in the graph
-        test_neg_samples = []
-        nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
-        edges = max(set(self.g_train[1])) + 1
-        existing_edges = self.create_edge_set(test_pos_samples)
-
-        for _ in range(test_set_size):
-            count = 0 
-            while (count==0):
-                one_ran = random.randrange(nodes)
-                edge_ran = random.randrange(edges)
-                two_ran = random.randrange(nodes)
-                if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
-                    test_neg_samples.append([one_ran, edge_ran, two_ran])
-                    existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
-                    count += 1
+        
+        # Take negative samples    
+        test_neg_samples = self.create_negative_samples(test_pos_samples)
         
         # Prepare the positive and negative samples for test set
         test_samples = test_pos_samples + test_neg_samples

@@ -21,20 +21,17 @@ def parse_arguments():
     parser.add_argument(
         '--prop_func', type=str, required=True, help="The propability function"
     )
-
     parser.add_argument(
         '--triplet', type=int, default=1, required=False, help="datatype"
     )
-
     parser.add_argument(
         '--init', type=str, default="random", required=False, help="How to initialise your model"
     )
-
     parser.add_argument(
         '--effects', type=bool, default=False, required=False, help="Whether to use random effects or not"
     )
     parser.add_argument(
-        '--strategy', type=str, default="False", required=False, help="The strategy of training"
+        '--strategy', type=str, default="batching", required=False, help="The strategy of training"
     )
 
 
@@ -70,8 +67,7 @@ def parse_arguments():
     # Evaluation mode
 
     evaluate_parser = subparsers.add_parser('evaluate')
-    evaluate_parser = evaluate_parser.add_subparsers(help='action in evaluation',
-                                                 dest="action")
+    evaluate_parser = evaluate_parser.add_subparsers(help='action in evaluation', dest="action")
 
     evaluate_split_parser = evaluate_parser.add_parser('prepare')
 
@@ -194,7 +190,7 @@ def process_train(args):
         rescal = RESCAL_ALS(T, dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
         embedding_entity, embedding_relation = rescal.als()
-        embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(dim,max_relation,dim)
+        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(dim, max_relation, dim)
         
         with open(save_path, 'w') as f:
             f.write(f"{max_node} {dim}\n")
@@ -208,15 +204,15 @@ def process_train(args):
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, approximation=args.prop_func, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path
+            init_path = args.save_path, strategy = args.strategy
         )
 
         # Learn the embeddings
-        loss, _ = rescal.learn(args.strategy)
+        loss, _ = rescal.learn()
         # Plot the loss
-        rescal.plot(loss,save_path)
+        rescal.plot(loss, save_path)
         # Save the loss
-        with open(args.save_path + "loss.pkl", 'wb') as file:
+        with open(save_path + "loss.pkl", 'wb') as file:
             pickle.dump(loss, file)
         # Save the model
         rescal.save(path=save_path)
@@ -356,11 +352,11 @@ def process_fold(args):
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
                 , spe=steps_per_epoch, approximation=args.prop_func, device=torch.device(device),
                 max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-                init_path = args.save_path
+                init_path = args.save_path, strategy = args.strategy
             )
 
             # Learn the embeddings
-            loss, _ = rescal.learn(args.strategy)
+            loss, _ = rescal.learn()
 
             if(num_fold + 1 == args.num_folds):
                 rescal.plot(loss,args.save_path)
