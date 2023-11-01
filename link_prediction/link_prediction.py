@@ -29,6 +29,7 @@ class LinkPrediction(GraphBase):
 
             # Iterate through the shuffled combinations and ensure uniqueness
             for combination in all_combinations:
+
                 if frozenset(combination) not in existing_edges:
                     test_neg_samples.append(list(combination))
                     existing_edges.add(frozenset(combination))

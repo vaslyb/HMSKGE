@@ -142,17 +142,18 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         elif(self.__strategy=="case_control"):
             # take only the links for the A * eRe^T - log(1+exp(eRe^T)))
-            edges_indices = [ (subject, relation, object) for subject, relation, object in self.__edges.T]  
-            first_term = torch.sum(eta[edges_indices]) - torch.sum(log_eta[edges_indices])
+            edges_indices = self.__edges.T.tolist()
+            x,y,z = zip(*edges_indices)
+            first_term = torch.sum(eta[x,y,z]) - torch.sum(log_eta[x,y,z])
             samples = self.sample_case_control()
             # take only the non-links for the (N/n) - log(1+exp(eRe^T)))
             second_term = 0 
             for value in samples:
                 for sampled_edges in value:
 
-                    sampled_edges = [ (subject, relation, object) for subject, relation, object in sampled_edges]  
                     number_edges = len(sampled_edges)
-                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[sampled_edges])
+                    x,y,z = zip(*sampled_edges)
+                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[x,y,z ])
        
             second_term = second_term.sum()
             
@@ -296,7 +297,7 @@ class RESCAL_SMKGE(torch.nn.Module):
     def sample_case_control(self, rank=5):
         sampled_edges_per_relation = list()
         for key, value in self.__degree_per_node.items():
-            sampled_edges_per_node = []
+            sampled_edges_per_node = list()
             for count, degree in enumerate(value):
                 if(degree==0):
                     sample_size = 5
