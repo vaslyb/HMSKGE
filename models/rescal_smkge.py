@@ -132,12 +132,16 @@ class RESCAL_SMKGE(torch.nn.Module):
             eta = eta + beta + gamma
             
         # log(1+exp(eRe^T))) with constraint 20
-        log_eta = torch.nn.Softplus()(eta)
+        log_eta = torch.nn.Softplus()(eta)           
+
         if(self.__strategy=="batching"):
             # A * eRe^T
             a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
             first_term = (a*eta).sum() 
+            
+            # log(1+exp(eRe^T)))
             second_term = log_eta.sum()
+            
             # Loss = - (A*h - log(1 + exp(h)))
 
         elif(self.__strategy=="case_control"):
@@ -146,15 +150,14 @@ class RESCAL_SMKGE(torch.nn.Module):
             x,y,z = zip(*edges_indices)
             first_term = torch.sum(eta[x,y,z]) - torch.sum(log_eta[x,y,z])
             samples = self.sample_case_control()
-            # take only the non-links for the (N/n) - log(1+exp(eRe^T)))
+            
+            # take only the non-links for the (N/n)(-log(1+exp(eRe^T))))
             second_term = 0 
             for value in samples:
                 for sampled_edges in value:
-
                     number_edges = len(sampled_edges)
                     x,y,z = zip(*sampled_edges)
-                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[x,y,z ])
-       
+                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[x,y,z])  
             second_term = second_term.sum()
             
         loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
