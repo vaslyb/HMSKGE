@@ -261,7 +261,6 @@ class RESCAL_SMKGE(torch.nn.Module):
         # Sample nodes
         sampled_nodes = torch.multinomial(self.__sampling_weights, self.__batch_size, replacement=False)
         sampled_nodes, _ = torch.sort(sampled_nodes, dim=0)
-        
         # Get the batch adjacency matrix
         M = torch.sparse_coo_tensor(self.__edges, self.__weights,size=[self.__nodes_num, self.__relations_num, self.__nodes_num]) 
         batch_M = torch.index_select(M, 0, sampled_nodes)

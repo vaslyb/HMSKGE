@@ -5,6 +5,7 @@ from models.rescal_als import RESCAL_ALS
 from link_prediction.link_prediction import *
 import json
 import pickle
+import networkx as nx
 
 # Global control for device
 CUDA = True
@@ -272,6 +273,12 @@ def process_eval(args):
 
 def process_fold(args):
 
+    # For folding we calculate firstly the minimum spanning tree, 
+    # secondly we keep the tree as part of training dataset 
+    # and the rest of the graph we use it as a folding dataset
+    # we apply folding with number of folds choosen in a way that 
+    # the whole test set will be the 1/10 of the whole graph
+
     dim = args.dim
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
@@ -292,24 +299,46 @@ def process_fold(args):
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
     edges = edges[torch.randperm(edges.size()[0])].T
-    for num_fold in range(args.num_folds):
+    edges_transposed = edges.T
+    max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
+    max_relation = torch.max(edges[1])+1
+
+    # Calculating the minimum spanning tree
+    edgelist = [[int(sublist[0]), int(sublist[2])] for sublist in edges.T]
+    G = nx.Graph()
+    G.add_edges_from(edgelist)
+    T = nx.minimum_spanning_tree(G)  
+    nodes1_select,nodes2_select,_ = zip(*T.edges(data=True))
+ 
+    # Stable edges
+    edges_solid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] in nodes1_select) and (lst[2] in nodes2_select)) or ((lst[0] in nodes2_select) and (lst[2] in nodes1_select)))]
+    edges_solid = torch.tensor(edges_solid_transposed,dtype = torch.int32).T
+    
+    # Edges used for folding
+    edges_fluid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] not in nodes1_select) or (lst[2] not in nodes2_select)) and ((lst[0] not in nodes2_select) or (lst[2] not in nodes1_select)))]
+    edges_fluid = torch.tensor(edges_fluid_transposed,dtype = torch.int32).T
+    test_size = len(edges[0])/10 
+    fold_size = int(len(edges_fluid[0])/test_size)
+    if(fold_size<1):
+        fold_size = 1  
+    else:
+        splits = list()
+        for fold in torch.split(edges_fluid, fold_size, dim=1):
+            splits.append(fold.to(device))         
+    for num_fold in range(fold_size):
 
         scores = dict() 
-
         # Split the data
-        fold_size = int(len(edges[0])/args.num_folds)
-        splits = list()
-        for fold in torch.split(edges, fold_size, dim=1):
-            splits.append(fold.to(device))
-        init_edge = torch.tensor([],dtype=torch.int) 
-        for i in range((args.num_folds-1)):
-            init_edge = torch.cat((init_edge,splits[(i+num_fold)%args.num_folds]),dim=1)
-        edges_train = init_edge
-        edges_test = splits[(num_fold + args.num_folds-1)%args.num_folds]
-
+        if(fold_size!=1):
+            init_edge = torch.tensor([],dtype=torch.int) 
+            for i in range((fold_size-1)):
+                init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_size]),dim=1)
+            edges_train = torch.cat((edges_solid,init_edge),dim=1)
+            edges_test = splits[(num_fold + fold_size-1)%fold_size]
+        else:
+            edges_train = edges_solid
+            edges_test = edges_fluid
         print("Fold: ",num_fold)
-        max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
-        max_relation = torch.max(edges[1])+1
 
         if(args.prop_func == "als"):
 
@@ -398,13 +427,13 @@ def process_fold(args):
         total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
         total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
 
-    total_scores['ROC-AUC'] = total_scores['ROC-AUC']/args.num_folds
-    total_scores['PR-AUC'] = total_scores['PR-AUC']/args.num_folds
-    total_scores['MR'] = total_scores['MR']/args.num_folds
-    total_scores['MRR'] = total_scores['MRR']/args.num_folds
-    total_scores['HITS@1'] = total_scores['HITS@1']/args.num_folds
-    total_scores['HITS@3'] = total_scores['HITS@3']/args.num_folds
-    total_scores['HITS@10'] = total_scores['HITS@10']/args.num_folds
+    total_scores['ROC-AUC'] = total_scores['ROC-AUC']/fold_size
+    total_scores['PR-AUC'] = total_scores['PR-AUC']/fold_size
+    total_scores['MR'] = total_scores['MR']/fold_size
+    total_scores['MRR'] = total_scores['MRR']/fold_size
+    total_scores['HITS@1'] = total_scores['HITS@1']/fold_size
+    total_scores['HITS@3'] = total_scores['HITS@3']/fold_size
+    total_scores['HITS@10'] = total_scores['HITS@10']/fold_size
 
     print("Overall results")
     print(total_scores)
