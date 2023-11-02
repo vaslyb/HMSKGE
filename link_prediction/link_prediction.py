@@ -23,7 +23,7 @@ class LinkPrediction(GraphBase):
 
             for _ in range(test_set_size):
                 count = 0 
-                while (count==0):
+                while (count==0 and test_set_size!=count):
                     one_ran = node_id
                     edge_ran = edge_id
                     two_ran = random.randrange(nodes)
@@ -38,7 +38,7 @@ class LinkPrediction(GraphBase):
 
             for _ in range(test_set_size):
                 count = 0 
-                while (count==0):
+                while (count==0 and test_set_size!=count):
                     one_ran = random.randrange(nodes)
                     edge_ran = random.randrange(edges)
                     two_ran = random.randrange(nodes)

@@ -34,7 +34,6 @@ def parse_arguments():
         '--strategy', type=str, default="batching", required=False, help="The strategy of training"
     )
 
-
     subparsers = parser.add_subparsers(help='the name of the procedure',
                                        dest="procedure")
 
@@ -109,7 +108,7 @@ def parse_arguments():
         '--lr', type=float, default=0.1, required=False, help='Learning rate'
     )
     fold_parser.add_argument(
-        '--num_folds', type=int, default=5, required=False, help='The number of folds'
+        '--num_folds', type=int, default=10, required=False, help='The number of folds'
     )
     return parser.parse_args()
 
@@ -263,7 +262,7 @@ def process_eval(args):
                 embedding_relation_path=embedding_relation,
                 test_samples=test_samples, 
                 test_labels=test_labels,
-                fold=1
+                fold=1                
                 )
         json_string = json.dumps(scores, indent=4)  
 
