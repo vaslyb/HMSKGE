@@ -317,29 +317,29 @@ def process_fold(args):
     # Edges used for folding
     edges_fluid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] not in nodes1_select) or (lst[2] not in nodes2_select)) and ((lst[0] not in nodes2_select) or (lst[2] not in nodes1_select)))]
     edges_fluid = torch.tensor(edges_fluid_transposed,dtype = torch.int32).T
-    test_size = len(edges[0])/10 
-    fold_size = int(len(edges_fluid[0])/test_size)
+    fold_num = int((10*len(edges_fluid[0]))/len(edges[0]))
+    fold_size = int(len(edges_fluid[0])/fold_num)
+
     if(fold_size<1):
         fold_size = 1  
     else:
         splits = list()
         for fold in torch.split(edges_fluid, fold_size, dim=1):
-            splits.append(fold.to(device))         
-    for num_fold in range(fold_size):
+            splits.append(fold.to(device))  
+    for num_fold in range(fold_num):
 
         scores = dict() 
         # Split the data
         if(fold_size!=1):
             init_edge = torch.tensor([],dtype=torch.int) 
-            for i in range((fold_size-1)):
-                init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_size]),dim=1)
+            for i in range((fold_num-1)):
+                init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
             edges_train = torch.cat((edges_solid,init_edge),dim=1)
-            edges_test = splits[(num_fold + fold_size-1)%fold_size]
+            edges_test = splits[(num_fold + fold_num-1)%fold_num]
         else:
             edges_train = edges_solid
             edges_test = edges_fluid
         print("Fold: ",num_fold)
-
         if(args.prop_func == "als"):
 
             # Transform data to desirable format, list of sparse matrices
@@ -427,13 +427,13 @@ def process_fold(args):
         total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
         total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
 
-    total_scores['ROC-AUC'] = total_scores['ROC-AUC']/fold_size
-    total_scores['PR-AUC'] = total_scores['PR-AUC']/fold_size
-    total_scores['MR'] = total_scores['MR']/fold_size
-    total_scores['MRR'] = total_scores['MRR']/fold_size
-    total_scores['HITS@1'] = total_scores['HITS@1']/fold_size
-    total_scores['HITS@3'] = total_scores['HITS@3']/fold_size
-    total_scores['HITS@10'] = total_scores['HITS@10']/fold_size
+    total_scores['ROC-AUC'] = total_scores['ROC-AUC']/fold_num
+    total_scores['PR-AUC'] = total_scores['PR-AUC']/fold_num
+    total_scores['MR'] = total_scores['MR']/fold_num
+    total_scores['MRR'] = total_scores['MRR']/fold_num
+    total_scores['HITS@1'] = total_scores['HITS@1']/fold_num
+    total_scores['HITS@3'] = total_scores['HITS@3']/fold_num
+    total_scores['HITS@10'] = total_scores['HITS@10']/fold_num
 
     print("Overall results")
     print(total_scores)

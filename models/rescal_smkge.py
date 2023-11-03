@@ -115,26 +115,27 @@ class RESCAL_SMKGE(torch.nn.Module):
         
     # Bernoulli implementation
 
-    def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):
-        # Parameters e and R
-        r = self.__R 
-        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
-        
-        # eRe^T
-        eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
-        
-        # Random effects
-        if(self.__random_effect):
-            beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
-            gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-            beta = beta.view(-1, 1, 1)
-            gamma = gamma.view(1,1,-1)
-            eta = eta + beta + gamma
-            
-        # log(1+exp(eRe^T))) with constraint 20
-        log_eta = torch.nn.Softplus()(eta)           
+    def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):          
 
         if(self.__strategy=="batching"):
+            # Parameters e and R
+            r = self.__R 
+            e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
+            
+            # eRe^T
+            eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
+            
+            # Random effects
+            if(self.__random_effect):
+                beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
+                gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
+                beta = beta.view(-1, 1, 1)
+                gamma = gamma.view(1,1,-1)
+                eta = eta + beta + gamma
+                
+            # log(1+exp(eRe^T))) with constraint 20
+            log_eta = torch.nn.Softplus()(eta)             
+
             # A * eRe^T
             a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
             first_term = (a*eta).sum() 
@@ -145,11 +146,19 @@ class RESCAL_SMKGE(torch.nn.Module):
             # Loss = - (A*h - log(1 + exp(h)))
 
         elif(self.__strategy=="case_control"):
+            e = torch.index_select(self.__e, 0, edges[0])
+            e_t = torch.index_select(self.__e, 0, edges[2]).t()
+            r = torch.index_select(self.__R, 1, edges[1])
+            print(e.shape,e_t.shape,r.shape)
+            #eRe^T links
+            eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(len(edges[0]),self.__dim,self.__dim)),e_t.unsqueeze(0)).squeeze()
+            print(eta.shape)
+            
             # take only the links for the A * eRe^T - log(1+exp(eRe^T)))
             edges_indices = self.__edges.T.tolist()
             x,y,z = zip(*edges_indices)
             first_term = torch.sum(eta[x,y,z]) - torch.sum(log_eta[x,y,z])
-            samples = self.sample_case_control()
+            samples = self.sample_case_control() # randomly sample
             
             # take only the non-links for the (N/n)(-log(1+exp(eRe^T))))
             second_term = 0 
@@ -157,7 +166,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 for sampled_edges in value:
                     number_edges = len(sampled_edges)
                     x,y,z = zip(*sampled_edges)
-                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[x,y,z])  
+                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[x,y,z])  # precompute N / n
             second_term = second_term.sum()
             
         loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)

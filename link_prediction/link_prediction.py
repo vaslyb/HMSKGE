@@ -4,7 +4,6 @@ import pickle
 import torch
 from graphbase.graphbase import *
 import random
-from itertools import product
 
 class LinkPrediction(GraphBase):
 
@@ -20,7 +19,7 @@ class LinkPrediction(GraphBase):
         if (node_id>0):
             # Find the non-edges in the graph
             test_neg_samples = []
-
+            # improve it with precomputation / or do not have a condition
             for _ in range(test_set_size):
                 count = 0 
                 while (count==0 and test_set_size!=count):
