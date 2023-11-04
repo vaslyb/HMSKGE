@@ -20,31 +20,29 @@ class LinkPrediction(GraphBase):
             # Find the non-edges in the graph
             test_neg_samples = []
             # improve it with precomputation / or do not have a condition
-            for _ in range(test_set_size):
-                count = 0 
-                while (count==0 and test_set_size!=count):
-                    one_ran = node_id
-                    edge_ran = edge_id
-                    two_ran = random.randrange(nodes)
-                    if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
-                        test_neg_samples.append([one_ran, edge_ran, two_ran])
-                        existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
-                        count += 1
+            count = 0 
+            while (test_set_size!=count):
+                one_ran = node_id
+                edge_ran = edge_id
+                two_ran = random.randrange(nodes)
+                if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
+                    test_neg_samples.append([one_ran, edge_ran, two_ran])
+                    existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
+                    count += 1
 
         else:
             # Find the non-edges in the graph
             test_neg_samples = []
 
-            for _ in range(test_set_size):
-                count = 0 
-                while (count==0 and test_set_size!=count):
-                    one_ran = random.randrange(nodes)
-                    edge_ran = random.randrange(edges)
-                    two_ran = random.randrange(nodes)
-                    if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
-                        test_neg_samples.append([one_ran, edge_ran, two_ran])
-                        existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
-                        count += 1
+            count = 0 
+            while (test_set_size!=count):
+                one_ran = random.randrange(nodes)
+                edge_ran = random.randrange(edges)
+                two_ran = random.randrange(nodes)
+                if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
+                    test_neg_samples.append([one_ran, edge_ran, two_ran])
+                    existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
+                    count += 1
 
         return test_neg_samples
     

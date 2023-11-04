@@ -298,7 +298,8 @@ def process_fold(args):
     edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
-    edges = edges[torch.randperm(edges.size()[0])].T
+    shuffled_indices = torch.randperm(edges.size()[0])
+    edges = edges[shuffled_indices].T
     edges_transposed = edges.T
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
@@ -317,6 +318,8 @@ def process_fold(args):
     # Edges used for folding
     edges_fluid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] not in nodes1_select) or (lst[2] not in nodes2_select)) and ((lst[0] not in nodes2_select) or (lst[2] not in nodes1_select)))]
     edges_fluid = torch.tensor(edges_fluid_transposed,dtype = torch.int32).T
+    
+    # Calculate the number of folds
     fold_num = int((10*len(edges_fluid[0]))/len(edges[0]))
     fold_size = int(len(edges_fluid[0])/fold_num)
 
@@ -326,6 +329,7 @@ def process_fold(args):
         splits = list()
         for fold in torch.split(edges_fluid, fold_size, dim=1):
             splits.append(fold.to(device))  
+            
     for num_fold in range(fold_num):
 
         scores = dict() 
@@ -370,6 +374,7 @@ def process_fold(args):
 
                     sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
                     T.append(sparse_torch)
+                    
             rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
             embedding_entity, embedding_relation = rescal.als()
@@ -386,7 +391,7 @@ def process_fold(args):
             # Learn the embeddings
             loss, _ = rescal.learn()
 
-            if(num_fold + 1 == args.num_folds):
+            if(num_fold + 1 == fold_num):
                 rescal.plot(loss,args.save_path)
                 with open(args.save_path + "loss.pkl", 'wb') as file:
                     pickle.dump(loss, file)

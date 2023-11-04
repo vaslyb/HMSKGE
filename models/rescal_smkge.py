@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import numpy as np
 import scipy as sp
 from link_prediction.link_prediction import LinkPrediction as lp
+import itertools
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
@@ -146,28 +147,31 @@ class RESCAL_SMKGE(torch.nn.Module):
             # Loss = - (A*h - log(1 + exp(h)))
 
         elif(self.__strategy=="case_control"):
+            
+            # Calculate the first term for links
             e = torch.index_select(self.__e, 0, edges[0])
-            e_t = torch.index_select(self.__e, 0, edges[2]).t()
+            e_t = torch.index_select(self.__e, 0, edges[2])
             r = torch.index_select(self.__R, 1, edges[1])
-            print(e.shape,e_t.shape,r.shape)
-            #eRe^T links
-            eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(len(edges[0]),self.__dim,self.__dim)),e_t.unsqueeze(0)).squeeze()
-            print(eta.shape)
+            eta = list()
+            for i in range(e.shape[0]):
+                eta.append(torch.matmul(torch.matmul(e[i],r[:,i,:]),e_t[i]))
+
+            eta = torch.tensor(eta)
+            log_eta = torch.nn.Softplus()(eta)
+            first_term = eta.sum() - log_eta.sum()    
             
-            # take only the links for the A * eRe^T - log(1+exp(eRe^T)))
-            edges_indices = self.__edges.T.tolist()
-            x,y,z = zip(*edges_indices)
-            first_term = torch.sum(eta[x,y,z]) - torch.sum(log_eta[x,y,z])
-            samples = self.sample_case_control() # randomly sample
+            # Calculate the second term for non-links
+            samples, weights = self.sample_case_control() # randomly sample 
+            second_term = list()   
             
-            # take only the non-links for the (N/n)(-log(1+exp(eRe^T))))
-            second_term = 0 
-            for value in samples:
-                for sampled_edges in value:
-                    number_edges = len(sampled_edges)
-                    x,y,z = zip(*sampled_edges)
-                    second_term +=  ((self.__nodes_num-number_edges)/number_edges)*torch.sum(eta[x,y,z])  # precompute N / n
-            second_term = second_term.sum()
+            e = torch.index_select(self.__e, 0, samples[0])
+            e_t = torch.index_select(self.__e, 0, samples[2])
+            r = torch.index_select(self.__R, 1, samples[1])   
+            
+            for i in range(e.shape[0]):
+                second_term.append((torch.matmul(torch.matmul(e[i],r[:,i,:]),e_t[i])*weights[i]))
+     
+            second_term = sum(second_term)
             
         loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
             
@@ -207,6 +211,8 @@ class RESCAL_SMKGE(torch.nn.Module):
     def learn(self):
 
         loss = list()
+        if(self.__strategy=="case_control"):
+            self.__degree_per_node = self.count_degree()
 
         for epoch in range(self.__epoch_num):
 
@@ -240,19 +246,17 @@ class RESCAL_SMKGE(torch.nn.Module):
             epoch_loss = total_batch_loss / float(self.__steps_per_epoch)
             
         elif(self.__strategy=="case_control"):
-            self.__degree_per_node = self.count_degree()
             self.__loss.append([])
-            for _ in range(self.__steps_per_epoch): 
-                epoch_loss =  self.__train_case_control()
-                
-                # Set the gradients to 0
-                self.__optimizer.zero_grad()
+            epoch_loss =  self.__train_case_control()
+            
+            # Set the gradients to 0
+            self.__optimizer.zero_grad()
 
-                # Backward pass
-                epoch_loss.backward()
+            # Backward pass
+            epoch_loss.backward()
 
-                # Perform a step
-                self.__optimizer.step()
+            # Perform a step
+            self.__optimizer.step()
                      
         if not math.isfinite(epoch_loss):
             print(f"Epoch loss is {epoch_loss}, stopping training")
@@ -262,71 +266,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             print(f"| Epoch = {current_epoch} | Loss/train: {epoch_loss} | Epoch Elapsed time: {time.time() - init_time}")
         
         return epoch_loss
-
-    # Batch training
-
-    def __train_one_batch(self):
-
-        # Sample nodes
-        sampled_nodes = torch.multinomial(self.__sampling_weights, self.__batch_size, replacement=False)
-        sampled_nodes, _ = torch.sort(sampled_nodes, dim=0)
-        # Get the batch adjacency matrix
-        M = torch.sparse_coo_tensor(self.__edges, self.__weights,size=[self.__nodes_num, self.__relations_num, self.__nodes_num]) 
-        batch_M = torch.index_select(M, 0, sampled_nodes)
-        batch_M = torch.index_select(batch_M, 2, sampled_nodes)
-        row_indices, relation_indices, col_indices = batch_M.coalesce().indices()
-        batch_weights = batch_M.coalesce().values()
-        batch_edges = torch.stack([row_indices, relation_indices, col_indices], dim=0)
-
-        # Forward pass
-        average_batch_loss = self.forward(edges=batch_edges, weights=batch_weights, nodes=sampled_nodes)
-
-        return average_batch_loss
-
-    # Case Control
-    
-    # Calculate the degree of each node
-    def count_degree(self):
-        triplets_by_relation = {}
-        degrees = {}
-        for subject, relation, object in self.__edges.T:
-            if int(relation) not in triplets_by_relation:
-                triplets_by_relation[int(relation)] = []
-            triplets_by_relation[int(relation)].append((subject, object))
-        if len(triplets_by_relation) != self.__relations_num:
-            for i in range(self.__relations_num):
-                if i not in triplets_by_relation:
-                    triplets_by_relation[i] = [-1,-1]
-        for key,value in triplets_by_relation.items():
-            if value[0]!=-1:
-                degrees[key] = torch.bincount(torch.tensor(value).flatten(),minlength=self.__nodes_num)
-            else:
-                degrees[key] = torch.zeros(self.__nodes_num)
-        return degrees  
-    
-    # Sampling for each node and each relation
-    def sample_case_control(self, rank=5):
-        sampled_edges_per_relation = list()
-        for key, value in self.__degree_per_node.items():
-            sampled_edges_per_node = list()
-            for count, degree in enumerate(value):
-                if(degree==0):
-                    sample_size = 5
-                else:
-                    sample_size = int(degree*rank)
-                sampled_nodes = lp.create_negative_samples(self, triplestore=self.__edges.T, test_set_size = sample_size, 
-                                                           node_id = count, edge_id = key, 
-                                                           nodes = self.__nodes_num, edges = self.__relations_num)
-                sampled_edges_per_node.append(sampled_nodes)
-            sampled_edges_per_relation.append(sampled_edges_per_node)
-        return sampled_edges_per_relation                   
-                    
-    def __train_case_control(self):
-        
-        loss = self.forward(edges=self.__edges, weights=self.__weights)
-        
-        return loss
-
+              
     def forward(self, edges, weights, nodes = None):
 
         # Compute the negative log-likelihood
@@ -394,3 +334,84 @@ class RESCAL_SMKGE(torch.nn.Module):
             
         # Save the figure as a PNG file
         fig.write_image(new_directory+"loss_plot.png")
+        
+    # Batch training
+
+    def __train_one_batch(self):
+
+        # Sample nodes
+        sampled_nodes = torch.multinomial(self.__sampling_weights, self.__batch_size, replacement=False)
+        sampled_nodes, _ = torch.sort(sampled_nodes, dim=0)
+        # Get the batch adjacency matrix
+        M = torch.sparse_coo_tensor(self.__edges, self.__weights,size=[self.__nodes_num, self.__relations_num, self.__nodes_num]) 
+        batch_M = torch.index_select(M, 0, sampled_nodes)
+        batch_M = torch.index_select(batch_M, 2, sampled_nodes)
+        row_indices, relation_indices, col_indices = batch_M.coalesce().indices()
+        batch_weights = batch_M.coalesce().values()
+        batch_edges = torch.stack([row_indices, relation_indices, col_indices], dim=0)
+
+        # Forward pass
+        average_batch_loss = self.forward(edges=batch_edges, weights=batch_weights, nodes=sampled_nodes)
+
+        return average_batch_loss
+    
+    # Case Control
+                   
+    def __train_case_control(self):
+        
+        loss = self.forward(edges=self.__edges, weights=self.__weights)
+        
+        return loss   
+     
+    # Calculate the degree of each node
+    def count_degree(self):
+        triplets_by_relation = {}
+        degrees = {}
+        for subject, relation, object in self.__edges.T:
+            if int(relation) not in triplets_by_relation:
+                triplets_by_relation[int(relation)] = []
+            triplets_by_relation[int(relation)].append((subject, object))
+        if len(triplets_by_relation) != self.__relations_num:
+            for i in range(self.__relations_num):
+                if i not in triplets_by_relation:
+                    triplets_by_relation[i] = [-1,-1]
+        for key,value in triplets_by_relation.items():
+            if value[0]!=-1:
+                degrees[key] = torch.bincount(torch.tensor(value).flatten(),minlength=self.__nodes_num)
+            else:
+                degrees[key] = torch.zeros(self.__nodes_num)
+        return degrees  
+    
+    # Sampling for each node and each relation
+    def sample_case_control(self, rank=5):
+        
+        weights_edges_per_relation = list()
+        for key, value in self.__degree_per_node.items():
+            for count, degree in enumerate(value):
+                if(degree==0):
+                    sample_size = 5
+                else:
+                    sample_size = int(degree*rank)
+                    
+                # Create a tensor for sampled nodes
+                sample_prob = min(self.__nodes_num, sample_size)
+                sampled_nodes = torch.randint(self.__nodes_num, (sample_prob,), device=self.__device)
+
+                # Sort the sampled nodes
+                sampled_nodes, _ = torch.sort(sampled_nodes)
+
+                # Create tensors for node_solid and edge_solid
+                sample_size = sampled_nodes.shape[0]
+                node_solid = torch.full((sample_size,), count, dtype=torch.long, device=self.__device)
+                edge_solid = torch.full((sample_size,), key, dtype=torch.long, device=self.__device)
+
+                # Stack node_solid, edge_solid, and sampled_nodes
+
+                sampled_temp_edges = torch.stack((node_solid, edge_solid, sampled_nodes), dim=1)
+                if(count==0):
+                    sampled_edges = sampled_temp_edges
+                else:
+                    sampled_edges = torch.cat((sampled_edges,sampled_temp_edges),dim=0)
+                weights_edges_per_relation.extend(list(itertools.repeat((self.__nodes_num-degree)/sample_size,len(sampled_edges))))
+        
+        return sampled_edges.T, weights_edges_per_relation     
