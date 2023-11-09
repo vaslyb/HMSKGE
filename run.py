@@ -34,9 +34,11 @@ def parse_arguments():
     parser.add_argument(
         '--strategy', type=str, default="batching", required=False, help="The strategy of training"
     )
+    parser.add_argument(
+        '--folding', type=int, default=1, required=False, help="if use dynamic folding"
+    )
 
-    subparsers = parser.add_subparsers(help='the name of the procedure',
-                                       dest="procedure")
+    subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
     # Training mode
 
@@ -294,60 +296,71 @@ def process_fold(args):
     total_scores['HITS@3'] = 0
     total_scores['HITS@10'] = 0
 
-    # Load data
+    # # Load data
     edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
+    # Shuffling the data
     shuffled_indices = torch.randperm(edges.size()[0])
     edges = edges[shuffled_indices].T
     edges_transposed = edges.T
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
 
-    # Calculating the minimum spanning tree
-    edgelist = [[int(sublist[0]), int(sublist[2])] for sublist in edges.T]
-    G = nx.Graph()
-    G.add_edges_from(edgelist)
-    T = nx.minimum_spanning_tree(G)  
-    nodes1_select,nodes2_select,_ = zip(*T.edges(data=True))
- 
-    # Stable edges
-    edges_solid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] in nodes1_select) and (lst[2] in nodes2_select)) or ((lst[0] in nodes2_select) and (lst[2] in nodes1_select)))]
-    edges_solid = torch.tensor(edges_solid_transposed,dtype = torch.int32).T
+    if(args.folding ==1):
+        # Calculating the minimum spanning tree
+        edgelist = [[int(sublist[0]), int(sublist[2])] for sublist in edges.T]
+        G = nx.Graph()
+        G.add_edges_from(edgelist)
+        T = nx.minimum_spanning_tree(G)  
+        nodes1_select, nodes2_select, _ = zip(*T.edges(data=True))
     
-    # Edges used for folding
-    edges_fluid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] not in nodes1_select) or (lst[2] not in nodes2_select)) and ((lst[0] not in nodes2_select) or (lst[2] not in nodes1_select)))]
-    edges_fluid = torch.tensor(edges_fluid_transposed,dtype = torch.int32).T
+        # Stable edges
+        edges_solid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] in nodes1_select) and (lst[2] in nodes2_select)) or ((lst[0] in nodes2_select) and (lst[2] in nodes1_select)))]
+        edges_solid = torch.tensor(edges_solid_transposed,dtype = torch.int32).T
     
-    # Calculate the number of folds
-    fold_num = int((10*len(edges_fluid[0]))/len(edges[0]))
-    fold_size = int(len(edges_fluid[0])/fold_num)
+        # Edges used for folding
+        edges_fluid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] not in nodes1_select) or (lst[2] not in nodes2_select)) and ((lst[0] not in nodes2_select) or (lst[2] not in nodes1_select)))]
+        edges_fluid = torch.tensor(edges_fluid_transposed,dtype = torch.int32).T
+        
+        # Calculate the number of folds
+        fold_num = max((int((10*len(edges_fluid[0]))/len(edges[0]))),1)
+        fold_size = int(len(edges_fluid[0])/fold_num)
 
-    if(fold_size<1):
-        fold_size = 1  
-    else:
+    else:      
+        fold_num = args.num_folds
+        fold_size = int(len(edges[0])/fold_num)
+
+    if(fold_num!=1):
+        # Split the data
         splits = list()
-        for fold in torch.split(edges_fluid, fold_size, dim=1):
-            splits.append(fold.to(device))  
+        if(args.folding ==1):
+            for fold in torch.split(edges_fluid, fold_size, dim=1):
+                splits.append(fold.to(device))  
+        else:
+            for fold in torch.split(edges,fold_size, dim=1):
+                splits.append(fold.to(device))
             
     for num_fold in range(fold_num):
 
         scores = dict() 
-        # Split the data
-        if(fold_size!=1):
+        if(fold_num!=1):
             init_edge = torch.tensor([],dtype=torch.int) 
             for i in range((fold_num-1)):
                 init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
-            edges_train = torch.cat((edges_solid,init_edge),dim=1)
+            if(args.folding ==1):
+                edges_train = torch.cat((edges_solid,init_edge),dim=1)
+            else:
+                edges_train = init_edge
             edges_test = splits[(num_fold + fold_num-1)%fold_num]
-        else:
+        elif((len(edges_fluid[0])*10)>(len(edges[0]))):
             edges_train = edges_solid
             edges_test = edges_fluid
+            
         print("Fold: ",num_fold)
         if(args.prop_func == "als"):
 
             # Transform data to desirable format, list of sparse matrices
-
             triplets_by_relation = {}
             for subject, relation, object in edges_train.T:
                 if int(relation) not in triplets_by_relation:
@@ -374,11 +387,12 @@ def process_fold(args):
 
                     sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
                     T.append(sparse_torch)
-                    
+              
+            # Calculate the embeddings with ALS      
             rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
-
             embedding_entity, embedding_relation = rescal.als()
-            embedding_relation = torch.stack(embedding_relation,dim = 0).reshape(args.dim,max_relation,args.dim)
+            embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(args.dim, max_relation, args.dim)
+            
         else:
             # Initialize the model
             rescal = RESCAL_SMKGE(
@@ -397,32 +411,58 @@ def process_fold(args):
                     pickle.dump(loss, file)
                     
             # get the embeddings
-            if(args.effects):
-                embedding_relation, embedding_entity, beta, gamma = rescal.get_params()                
+            if(args.prop_func!='ldm'):
+                if(args.effects):
+                    embedding_relation, embedding_entity, beta, gamma = rescal.get_params()                
+                else:
+                    embedding_relation, embedding_entity = rescal.get_params()
             else:
-                embedding_relation, embedding_entity = rescal.get_params()
+                if(args.effects):
+                    embedding_V, embedding_Q,embedding_entity, beta, gamma = rescal.get_params()                
+                else:
+                    embedding_V, embedding_Q, embedding_entity = rescal.get_params()
 
         lp = LinkPrediction()
 
         lp.read_graph(edges_train, edges_test)
         
         # Create test set
-        test_samples, test_labels = lp.prepare_dataset(_,1)
+        test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset(_,1)
         # Make the predictions
-        if(args.effects):
-            scores = lp.predict(
-                embedding_entity_path=embedding_entity,
-                embedding_relation_path=embedding_relation,
-                test_samples=test_samples, test_labels=test_labels,
-                fold=1, beta = beta, gamma = gamma
-                )
+        if(args.prop_func!='ldm'):
+            if(args.effects):
+                scores = lp.predict(
+                    embedding_entity_path=embedding_entity,
+                    embedding_relation_path=embedding_relation,
+                    fold=1, test_samples=test_samples, test_labels=test_labels,
+                    train_samples=train_samples, train_labels=train_labels
+                    ,beta = beta, gamma = gamma
+                    )
+            else:
+                scores = lp.predict(
+                    embedding_entity_path=embedding_entity,
+                    embedding_relation_path=embedding_relation,             
+                    fold=1, test_samples=test_samples, test_labels=test_labels,
+                    train_samples=train_samples, train_labels=train_labels
+                    )
         else:
-            scores = lp.predict(
-                embedding_entity_path=embedding_entity,
-                embedding_relation_path=embedding_relation,
-                test_samples=test_samples, test_labels=test_labels,
-                fold=1
-                )
+            if(args.effects):
+                scores = lp.predict(
+                    embedding_entity_path=embedding_entity,
+                    embedding_relation_path=embedding_relation,
+                    fold=1, test_samples=test_samples, test_labels=test_labels,
+                    train_samples=train_samples, train_labels=train_labels
+                    ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+                    embedding_V = embedding_Q
+                    )
+            else:
+                scores = lp.predict(
+                    embedding_entity_path=embedding_entity,
+                    embedding_relation_path=embedding_relation,             
+                    fold=1, test_samples=test_samples, test_labels=test_labels,
+                    train_samples=train_samples, train_labels=train_labels,embedding_Q = embedding_Q,
+                    embedding_V = embedding_Q
+                    )            
 
         total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
         total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']

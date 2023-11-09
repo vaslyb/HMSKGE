@@ -6,8 +6,6 @@ import os
 import plotly.graph_objects as go
 import numpy as np
 import scipy as sp
-from link_prediction.link_prediction import LinkPrediction as lp
-import itertools
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, approximation = "bernoulli",
@@ -26,15 +24,25 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__device = device
         self.__approximation_type = approximation
         # Parameters
-        self.__e = self.__initialize_embeddings(init, init_path)
-        self.__R = torch.nn.Parameter(
-            2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
-        )
+        if(self.__approximation_type=="bernoulli" or self.__approximation_type=="poisson"):
+            self.__e = self.__initialize_embeddings(init, init_path)
+            self.__R = torch.nn.Parameter(
+                2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
+            )
+        else:
+            self.__z = self.__initialize_embeddings(init, init_path)
+            self.__V = torch.nn.Parameter(
+                2 * torch.rand(size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
+            )
+            self.__Q = torch.nn.Parameter(
+                2 * torch.rand(size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
+            )
+
         self.__beta = None if self.__random_effect is False else torch.nn.Parameter(
-                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
+                2 * torch.rand(size=(self.__nodes_num, self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
         self.__gamma = None if self.__random_effect is False else torch.nn.Parameter(
-                2 * torch.rand(size=(self.__nodes_num,), device=self.__device) - 1, requires_grad=True
+                2 * torch.rand(size=(self.__nodes_num,self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
@@ -130,8 +138,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                beta = beta.view(-1, 1, 1)
-                gamma = gamma.view(1,1,-1)
+                beta = beta.view(beta.shape[0], beta.shape[1], 1)
+                gamma = gamma.view(1,gamma.shape[1],gamma.shape[0])
                 eta = eta + beta + gamma
                 
             # log(1+exp(eRe^T))) with constraint 20
@@ -152,27 +160,33 @@ class RESCAL_SMKGE(torch.nn.Module):
             e = torch.index_select(self.__e, 0, edges[0])
             e_t = torch.index_select(self.__e, 0, edges[2])
             r = torch.index_select(self.__R, 1, edges[1])
-            eta = list()
-            for i in range(e.shape[0]):
-                eta.append(torch.matmul(torch.matmul(e[i],r[:,i,:]),e_t[i]))
 
-            eta = torch.tensor(eta)
+            if(self.__random_effect):
+                beta = torch.index_select(self.__beta, 0, edges[0])
+                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                gamma = torch.index_select(self.__gamma, 0, edges[0])
+                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                eta = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta
+            else:
+                eta = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() 
             log_eta = torch.nn.Softplus()(eta)
             first_term = eta.sum() - log_eta.sum()    
             
             # Calculate the second term for non-links
             samples, weights = self.sample_case_control() # randomly sample 
-            second_term = list()   
-            
             e = torch.index_select(self.__e, 0, samples[0])
             e_t = torch.index_select(self.__e, 0, samples[2])
-            r = torch.index_select(self.__R, 1, samples[1])   
-            
-            for i in range(e.shape[0]):
-                second_term.append((torch.matmul(torch.matmul(e[i],r[:,i,:]),e_t[i])*weights[i]))
-     
-            second_term = sum(second_term)
-            
+            r = torch.index_select(self.__R, 1, samples[1]) 
+
+            if(self.__random_effect):
+                beta = torch.index_select(self.__beta, 0, samples[0])
+                beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                gamma = torch.index_select(self.__gamma, 0, samples[0])
+                gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                second_term = (torch.nn.Softplus()(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * weights + gamma + beta).sum()   
+            else:
+                second_term = (torch.nn.Softplus()(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * weights).sum()           
+
         loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
             
         return loss
@@ -180,34 +194,104 @@ class RESCAL_SMKGE(torch.nn.Module):
     # Poisson Implementation
     
     def get_neg_likelihood_poisson(self, edges, weights, nodes=None):
+        if(self.__strategy=="batching"):
 
-        # Parameters e and R
-        r = self.__R 
-        e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
+            # Parameters e and R
+            r = self.__R 
+            e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
 
-        # eRe^T
-        a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
-        eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
-       
-        # Random effects
-        if(self.__random_effect):
-            beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
-            gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-            beta = beta.view(-1, 1, 1)
-            gamma = gamma.view(1,1,-1)
-            eta = eta + beta + gamma
+            # eRe^T
+            a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
+            eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
+        
+            # Random effects
+            if(self.__random_effect):
 
-        # exp(eRe^T)
-        second_term = torch.exp(eta).sum()
+                beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
+                gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
+                beta = beta.view(beta.shape[0], beta.shape[1], 1)
+                gamma = gamma.view(1, gamma.shape[1], gamma.shape[0])
+                eta = eta + beta + gamma
 
-        # A * eRe^T
-        first_term = (a*eta).sum()
+            # exp(eRe^T)
+            second_term = torch.exp(eta).sum()
+
+            # A * eRe^T
+            first_term = (a*eta).sum()
+        elif(self.__strategy=="case_control"):
+            
+            # Calculate the first term for links
+            e = torch.index_select(self.__e, 0, edges[0])
+            e_t = torch.index_select(self.__e, 0, edges[2])
+            r = torch.index_select(self.__R, 1, edges[1])
+            if(self.__random_effect):
+                beta = torch.index_select(self.__beta, 0, edges[0])
+                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                gamma = torch.index_select(self.__gamma, 0, edges[0])
+                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                eta = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta
+            else:
+                eta = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()
+
+            exp_eta = torch.exp(eta)
+            first_term = eta.sum() - exp_eta.sum()
+            
+            # Calculate the second term for non-links
+            samples, weights = self.sample_case_control() # randomly sample 
+            weights = torch.tensor(weights)
+            e = torch.index_select(self.__e, 0, samples[0])
+            e_t = torch.index_select(self.__e, 0, samples[2])
+            r = torch.index_select(self.__R, 1, samples[1])   
+            if(self.__random_effect):
+                second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * weights + gamma + beta).sum()   
+            else:
+                second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * weights).sum()          
 
         # Loss = - A*eRe^T + exp(eRe^T) 
         loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
         
         return loss
 
+    # Implementation of latent distance model with bernoulli assumption
+
+    def get_neg_likelihood_ldm(self, edges, weights, nodes=None):
+        if(self.__strategy=="batching"):
+            # Parameters z, V and Q
+            z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
+            zv = torch.matmul(z,self.__V).permute(1,2,0)
+            zq = torch.matmul(z,self.__Q).permute(1,2,0)
+            eta = torch.norm((zv[:, None, :, :] - zq[None, ...]),p=1,dim=3).permute(0,2,1)
+            
+            if(self.__random_effect):
+                beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
+                gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
+                gamma = gamma.view(1,gamma.shape[1],gamma.shape[0])
+                beta = beta.view(beta.shape[0],beta.shape[1],1)     
+                eta = eta + gamma + beta 
+             
+            # log(1+exp(eRe^T))) with constraint 20
+            log_eta = torch.nn.Softplus()(eta)             
+
+            # A * eRe^T
+            a = torch.sparse_coo_tensor(edges,weights,[self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
+            first_term = (a*eta).sum() 
+            
+            # log(1+exp(eRe^T)))
+            second_term = log_eta.sum()  
+            
+        elif(self.__strategy=="case_control"):
+            
+            # Calculate the first term for links
+            z = torch.index_select(self.__z, 0, edges[0])
+            z_t = torch.index_select(self.__z, 0, edges[2])
+            q = torch.index_select(self.__R, 2, edges[1])
+            v = torch.index_select(self.__R, 2, edges[1])
+            # To fix it
+            
+        loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
+            
+        return loss
+        
     def learn(self):
 
         loss = list()
@@ -274,15 +358,23 @@ class RESCAL_SMKGE(torch.nn.Module):
             nll = self.get_neg_likelihood_bernoulli(edges=edges, weights=weights, nodes=nodes)
         elif(self.__approximation_type=="poisson"):
             nll = self.get_neg_likelihood_poisson(edges=edges, weights=weights, nodes=nodes)
+        elif(self.__approximation_type=="ldm"):
+            nll = self.get_neg_likelihood_ldm(edges=edges, weights=weights, nodes=nodes)
 
         return nll
 
     def get_params(self):
-
-        if(self.__random_effect):
-            return self.__R, self.__e, self.__beta, self.__gamma
+        if(self.__approximation_type!="ldm"):
+            if(self.__random_effect):
+                return self.__R, self.__e, self.__beta, self.__gamma
+            else:
+                return self.__R, self.__e
         else:
-            return self.__R, self.__e
+            if(self.__random_effect):
+                return self.__V, self.__Q, self.__z, self.__beta, self.__gamma
+            else:
+                return self.__V, self.__Q, self.__z
+            
 
     def save(self, path):
 
@@ -302,7 +394,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         torch.save([kwargs, self.state_dict()], path+"/model.pt")
         print(f"\t+ Completed.")
 
-    def save_embs(self, path_ent, path_rel,path_beta=None,path_gamma=None):
+    def save_embs(self, path_ent, path_rel, path_beta=None, path_gamma=None):
 
         with open(path_ent, 'w') as f:
             f.write(f"{self.__nodes_num} {self.__dim}\n")
@@ -377,15 +469,16 @@ class RESCAL_SMKGE(torch.nn.Module):
                     triplets_by_relation[i] = [-1,-1]
         for key,value in triplets_by_relation.items():
             if value[0]!=-1:
-                degrees[key] = torch.bincount(torch.tensor(value).flatten(),minlength=self.__nodes_num)
+                degrees[key] = torch.bincount(torch.tensor(value).flatten())
             else:
                 degrees[key] = torch.zeros(self.__nodes_num)
         return degrees  
     
     # Sampling for each node and each relation
     def sample_case_control(self, rank=5):
-        
-        weights_edges_per_relation = list()
+        # Check this part
+        weights_edges_per_relation = torch.empty(0, dtype=torch.int64)
+        sampled_edges = torch.empty(0, dtype=torch.int64)
         for key, value in self.__degree_per_node.items():
             for count, degree in enumerate(value):
                 if(degree==0):
@@ -394,24 +487,18 @@ class RESCAL_SMKGE(torch.nn.Module):
                     sample_size = int(degree*rank)
                     
                 # Create a tensor for sampled nodes
-                sample_prob = min(self.__nodes_num, sample_size)
-                sampled_nodes = torch.randint(self.__nodes_num, (sample_prob,), device=self.__device)
-
+                sample_size = min(self.__nodes_num, sample_size)
+                sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
                 # Sort the sampled nodes
                 sampled_nodes, _ = torch.sort(sampled_nodes)
 
                 # Create tensors for node_solid and edge_solid
-                sample_size = sampled_nodes.shape[0]
-                node_solid = torch.full((sample_size,), count, dtype=torch.long, device=self.__device)
-                edge_solid = torch.full((sample_size,), key, dtype=torch.long, device=self.__device)
+                node_solid = torch.full((sample_size,), count, dtype=torch.int64, device=self.__device)
+                edge_solid = torch.full((sample_size,), key, dtype=torch.int64, device=self.__device)
 
                 # Stack node_solid, edge_solid, and sampled_nodes
 
-                sampled_temp_edges = torch.stack((node_solid, edge_solid, sampled_nodes), dim=1)
-                if(count==0):
-                    sampled_edges = sampled_temp_edges
-                else:
-                    sampled_edges = torch.cat((sampled_edges,sampled_temp_edges),dim=0)
-                weights_edges_per_relation.extend(list(itertools.repeat((self.__nodes_num-degree)/sample_size,len(sampled_edges))))
-        
+                sampled_edges = torch.cat((sampled_edges,torch.stack((node_solid, edge_solid, sampled_nodes),dim=1)),dim=0)
+                weights_edges_per_relation = torch.cat((weights_edges_per_relation, torch.full((sample_size,), (self.__nodes_num - degree) / sample_size, dtype=torch.int64)))
+ 
         return sampled_edges.T, weights_edges_per_relation     
