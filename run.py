@@ -248,25 +248,17 @@ def process_eval(args):
         embedding_entity = args.directory + "entity.embeddings"
         embedding_relation = args.directory + "relation.embeddings"
         test_samples, test_labels = lp.read_samples(samples_file_path)
-        if(args.effects):
-            embedding_beta = args.directory + "beta.embeddings"
-            embedding_gamma = args.directory + "gamma.embeddings"
-            scores = lp.predict(
-                embedding_entity_path=embedding_entity,
-                embedding_relation_path=embedding_relation,
-                test_samples=test_samples, 
-                test_labels=test_labels,
-                fold=1, beta = embedding_beta, 
-                gamma = embedding_gamma
-                )
-        else:
-            scores = lp.predict(
-                embedding_entity_path=embedding_entity,
-                embedding_relation_path=embedding_relation,
-                test_samples=test_samples, 
-                test_labels=test_labels,
-                fold=1                
-                )
+        embedding_beta = args.directory + "beta.embeddings" if args.effects else None
+        embedding_gamma = args.directory + "gamma.embeddings" if args.effects else None         
+        scores = lp.predict(
+            embedding_entity_path=embedding_entity,
+            embedding_relation_path=embedding_relation,
+            test_samples=test_samples, 
+            test_labels=test_labels,
+            fold=1, beta = embedding_beta, 
+            gamma = embedding_gamma
+            )
+
         json_string = json.dumps(scores, indent=4)  
 
         with open(args.save_path+"results.json", "w") as json_file:
@@ -335,12 +327,10 @@ def process_fold(args):
         # Split the data
         splits = list()
         if(args.folding ==1):
-            for fold in torch.split(edges_fluid, fold_size, dim=1):
-                splits.append(fold.to(device))  
+            splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
         else:
-            for fold in torch.split(edges,fold_size, dim=1):
-                splits.append(fold.to(device))
-            
+            splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
+
     for num_fold in range(fold_num):
 
         scores = dict() 
@@ -411,16 +401,7 @@ def process_fold(args):
                     pickle.dump(loss, file)
                     
             # get the embeddings
-            if(args.prop_func!='ldm'):
-                if(args.effects):
-                    embedding_relation, embedding_entity, beta, gamma = rescal.get_params()                
-                else:
-                    embedding_relation, embedding_entity = rescal.get_params()
-            else:
-                if(args.effects):
-                    embedding_V, embedding_Q,embedding_entity, beta, gamma = rescal.get_params()                
-                else:
-                    embedding_V, embedding_Q, embedding_entity = rescal.get_params()
+            embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
 
         lp = LinkPrediction()
 
@@ -429,41 +410,16 @@ def process_fold(args):
         # Create test set
         test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset(_,1)
         # Make the predictions
-        if(args.prop_func!='ldm'):
-            if(args.effects):
-                scores = lp.predict(
-                    embedding_entity_path=embedding_entity,
-                    embedding_relation_path=embedding_relation,
-                    fold=1, test_samples=test_samples, test_labels=test_labels,
-                    train_samples=train_samples, train_labels=train_labels
-                    ,beta = beta, gamma = gamma
-                    )
-            else:
-                scores = lp.predict(
-                    embedding_entity_path=embedding_entity,
-                    embedding_relation_path=embedding_relation,             
-                    fold=1, test_samples=test_samples, test_labels=test_labels,
-                    train_samples=train_samples, train_labels=train_labels
-                    )
-        else:
-            if(args.effects):
-                scores = lp.predict(
-                    embedding_entity_path=embedding_entity,
-                    embedding_relation_path=embedding_relation,
-                    fold=1, test_samples=test_samples, test_labels=test_labels,
-                    train_samples=train_samples, train_labels=train_labels
-                    ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
-                    embedding_V = embedding_Q
-                    )
-            else:
-                scores = lp.predict(
-                    embedding_entity_path=embedding_entity,
-                    embedding_relation_path=embedding_relation,             
-                    fold=1, test_samples=test_samples, test_labels=test_labels,
-                    train_samples=train_samples, train_labels=train_labels,embedding_Q = embedding_Q,
-                    embedding_V = embedding_Q
-                    )            
 
+        scores = lp.predict(
+            embedding_entity=embedding_entity,
+            embedding_relation=embedding_relation,
+            fold=1, test_samples=test_samples, test_labels=test_labels,
+            train_samples=train_samples, train_labels=train_labels
+            ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+            embedding_V = embedding_Q
+            )
+         
         total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
         total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']
         total_scores['MR'] = scores['MR'] + total_scores['MR']

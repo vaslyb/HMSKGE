@@ -366,14 +366,14 @@ class RESCAL_SMKGE(torch.nn.Module):
     def get_params(self):
         if(self.__approximation_type!="ldm"):
             if(self.__random_effect):
-                return self.__R, self.__e, self.__beta, self.__gamma
+                return  self.__e, self.__R, None, None, self.__beta, self.__gamma
             else:
-                return self.__R, self.__e
+                return self.__e, self.__R, None, None, None, None
         else:
             if(self.__random_effect):
-                return self.__V, self.__Q, self.__z, self.__beta, self.__gamma
+                return self.__z, None, self.__V, self.__Q, self.__beta, self.__gamma
             else:
-                return self.__V, self.__Q, self.__z
+                return  self.__z, None, self.__V, self.__Q, None, None
             
 
     def save(self, path):
@@ -397,21 +397,15 @@ class RESCAL_SMKGE(torch.nn.Module):
     def save_embs(self, path_ent, path_rel, path_beta=None, path_gamma=None):
 
         with open(path_ent, 'w') as f:
-            f.write(f"{self.__nodes_num} {self.__dim}\n")
-            for i in range(self.__nodes_num):
-                f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__e[i, :])))
+            torch.save(self.__e.detach(), path_ent)
         with open(path_rel, 'w') as f:
             torch.save(self.__R.detach(), path_rel)
-        if(path_beta!=None and path_gamma!=None):
+        if(path_beta!=None):
             with open(path_beta, 'w') as f:
-                f.write(f"{self.__nodes_num} {self.__dim}\n")
-                for i in range(self.__nodes_num):
-                    f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__beta[i, :])))
+                torch.save(self.__beta.detach(), path_beta)
             with open(path_gamma, 'w') as f:
-                f.write(f"{self.__nodes_num} {self.__dim}\n")
-                for i in range(self.__nodes_num):
-                    f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in self.__gamma[i, :])))
-
+                torch.save(self.__gamma.detach(), path_gamma)
+   
     def plot(self,loss_values, plot_path):
         
         epochs = list(range(1, len(loss_values) + 1))
@@ -474,31 +468,38 @@ class RESCAL_SMKGE(torch.nn.Module):
                 degrees[key] = torch.zeros(self.__nodes_num)
         return degrees  
     
-    # Sampling for each node and each relation
     def sample_case_control(self, rank=5):
         # Check this part
-        weights_edges_per_relation = torch.empty(0, dtype=torch.int64)
-        sampled_edges = torch.empty(0, dtype=torch.int64)
+        weights_edges_per_relation = []
+        sampled_edges = []
+
         for key, value in self.__degree_per_node.items():
             for count, degree in enumerate(value):
-                if(degree==0):
+                if degree == 0:
                     sample_size = 5
                 else:
-                    sample_size = int(degree*rank)
-                    
-                # Create a tensor for sampled nodes
+                    sample_size = int(degree * rank)
+
+                # Create a list for sampled nodes
                 sample_size = min(self.__nodes_num, sample_size)
-                sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+                sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64).tolist()
+                
                 # Sort the sampled nodes
-                sampled_nodes, _ = torch.sort(sampled_nodes)
+                sampled_nodes.sort()
 
-                # Create tensors for node_solid and edge_solid
-                node_solid = torch.full((sample_size,), count, dtype=torch.int64, device=self.__device)
-                edge_solid = torch.full((sample_size,), key, dtype=torch.int64, device=self.__device)
+                # Create lists for node_solid, edge_solid
+                node_solid = [count] * sample_size
+                edge_solid = [key] * sample_size
 
-                # Stack node_solid, edge_solid, and sampled_nodes
+                # Combine lists for node_solid, edge_solid, and sampled_nodes
+                sampled_edges.extend(list(zip(node_solid, edge_solid, sampled_nodes)))
 
-                sampled_edges = torch.cat((sampled_edges,torch.stack((node_solid, edge_solid, sampled_nodes),dim=1)),dim=0)
-                weights_edges_per_relation = torch.cat((weights_edges_per_relation, torch.full((sample_size,), (self.__nodes_num - degree) / sample_size, dtype=torch.int64)))
- 
-        return sampled_edges.T, weights_edges_per_relation     
+                # Create a list for weights_edges_per_relation
+                weights_edges_per_relation.extend([(self.__nodes_num - degree) / sample_size] * sample_size)
+
+        # Convert lists to tensors
+        sampled_edges = torch.tensor(sampled_edges, dtype=torch.int64).T
+        weights_edges_per_relation = torch.tensor(weights_edges_per_relation, dtype=torch.float64)  # Change the dtype here
+
+        return sampled_edges, weights_edges_per_relation
+  
