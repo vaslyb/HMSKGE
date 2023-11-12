@@ -260,7 +260,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
             zv = torch.matmul(z,self.__V).permute(1,2,0)
             zq = torch.matmul(z,self.__Q).permute(1,2,0)
-            eta = torch.norm((zv[:, None, :, :] - zq[None, ...]),p=1,dim=3).permute(0,2,1)
+            eta = (1/2) * (torch.norm((zv[:, None, :, :] - zq[None, ...]), p=2, dim=3).permute(0,2,1))
             
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
@@ -375,7 +375,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 return  self.__z, None, self.__V, self.__Q, None, None
             
-
     def save(self, path):
 
         print(f"- Model file is saving.")
@@ -451,11 +450,11 @@ class RESCAL_SMKGE(torch.nn.Module):
      
     # Calculate the degree of each node
     def count_degree(self):
-        triplets_by_relation = {}
-        degrees = {}
+        triplets_by_relation = dict()
+        degrees = dict()
         for subject, relation, object in self.__edges.T:
             if int(relation) not in triplets_by_relation:
-                triplets_by_relation[int(relation)] = []
+                triplets_by_relation[int(relation)] = list()
             triplets_by_relation[int(relation)].append((subject, object))
         if len(triplets_by_relation) != self.__relations_num:
             for i in range(self.__relations_num):
@@ -470,8 +469,8 @@ class RESCAL_SMKGE(torch.nn.Module):
     
     def sample_case_control(self, rank=5):
         # Check this part
-        weights_edges_per_relation = []
-        sampled_edges = []
+        weights_edges_per_relation = list()
+        sampled_edges = list()
 
         for key, value in self.__degree_per_node.items():
             for count, degree in enumerate(value):
