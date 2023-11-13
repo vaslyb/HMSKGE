@@ -20,7 +20,7 @@ def parse_arguments():
                             formatter_class=RawTextHelpFormatter)
     # General settings
     parser.add_argument(
-        '--prop_func', type=str, required=True, help="The propability function"
+        '--likelihood', type=str, required=True, help="The propability function"
     )
     parser.add_argument(
         '--triplet', type=int, default=1, required=False, help="datatype"
@@ -159,7 +159,7 @@ def process_train(args):
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
     
-    if(args.prop_func == "als"):
+    if(args.likelihood == "als"):
 
         # Transform data to desirable format, list of sparse matrices
 
@@ -204,7 +204,7 @@ def process_train(args):
         # Initialize the model
         rescal = RESCAL_SMKGE(
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
-            , spe=steps_per_epoch, approximation=args.prop_func, device=torch.device(device),
+            , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
             init_path = args.save_path, strategy = args.strategy
         )
@@ -348,7 +348,7 @@ def process_fold(args):
             edges_test = edges_fluid
             
         print("Fold: ",num_fold)
-        if(args.prop_func == "als"):
+        if(args.likelihood == "als"):
 
             # Transform data to desirable format, list of sparse matrices
             triplets_by_relation = {}
@@ -387,7 +387,7 @@ def process_fold(args):
             # Initialize the model
             rescal = RESCAL_SMKGE(
                 edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
-                , spe=steps_per_epoch, approximation=args.prop_func, device=torch.device(device),
+                , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
                 max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
                 init_path = args.save_path, strategy = args.strategy
             )

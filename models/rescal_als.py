@@ -2,6 +2,8 @@ import logging
 import time
 import torch
 
+# compare with nickel with same initialization and debug
+
 class RESCAL_ALS():
     def __init__(self, X, rank, **kwargs):
 

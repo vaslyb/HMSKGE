@@ -71,12 +71,12 @@ class LinkPrediction(GraphBase):
             # Calculating ei*Rij*ej^T for each edge 
             e = torch.index_select(embedding_entity, 0, edges[0])
             e_t = torch.index_select(embedding_entity, 0, edges[2])
-            r = torch.index_select(embedding_relation, 1, edges[1])
+            r = torch.index_select(embedding_relation, 2, edges[1])
             
             if(beta!=None):
-                 features = (torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
+                 features = (torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
             else:
-                features = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze().tolist()
+                features = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze().tolist()
 
         else:
             z = torch.index_select(embedding_entity, 0, edges[0])
@@ -85,9 +85,9 @@ class LinkPrediction(GraphBase):
             v = torch.index_select(embedding_V, 2, edges[1])
             
             if(beta!=None):
-                 features = ((1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma + beta).tolist()
+                 features = (-(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma + beta).tolist()
             else:
-                features = (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)).tolist()
+                features = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)).tolist()
 
         return features
 
@@ -117,11 +117,10 @@ class LinkPrediction(GraphBase):
                 gamma2 = torch.index_select(gamma, 0, torch.tensor(sample[2])).repeat(size,1)
                 gamma2 = gamma2.gather(1, relation).squeeze()
             
-            
             if(embedding_V==None):
                 # Calculate the values for (i,k,*)             
                 e = embedding_entity[sample[0]].repeat(size,1)
-                r = embedding_relation[:,sample[1],:].unsqueeze(0).repeat(size,1,1)
+                r = embedding_relation[:,:,sample[1]].unsqueeze(0).repeat(size,1,1)
                 e_t = embedding_entity.float()
                 if(beta!=None):
                     val1 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
@@ -144,18 +143,18 @@ class LinkPrediction(GraphBase):
                 z_t = embedding_entity.float()
 
                 if(beta!=None):
-                    val1 = (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma1 + beta1
+                    val1 = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma1 + beta1
                 else:
-                    val1 = (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2))
+                    val1 = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2))
                 
                 # Calculate the values for (*,k,j)
                 z = embedding_entity.float()
                 z_t = embedding_entity[sample[2]].repeat(size,1)
 
                 if(beta!=None):
-                    val2 = (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma1 + beta1
+                    val2 = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma1 + beta1
                 else:
-                    val2 = (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2))
+                    val2 = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2))
                     
             # Calculate the ranks for (i,k,*) and for (*,k,j)
             rank1.append(int(torch.where(torch.argsort(val1, descending=True) == sample[2])[0][0] + 1))
