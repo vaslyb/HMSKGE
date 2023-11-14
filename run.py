@@ -37,6 +37,9 @@ def parse_arguments():
     parser.add_argument(
         '--folding', type=int, default=1, required=False, help="if use dynamic folding"
     )
+    parser.add_argument(
+        '--train_metric', type=int, default=True, required=False, help="Show ROC-AUC in training data"
+    )
 
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
@@ -280,7 +283,8 @@ def process_fold(args):
     lr = args.lr
 
     total_scores = dict() 
-    total_scores['ROC-AUC'] = 0
+    total_scores['Train ROC-AUC'] = 0
+    total_scores['Test ROC-AUC'] = 0
     total_scores['PR-AUC'] = 0
     total_scores['MR'] = 0
     total_scores['MRR'] = 0
@@ -382,7 +386,7 @@ def process_fold(args):
             rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
             embedding_entity, embedding_relation = rescal.als()
             embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(args.dim, max_relation, args.dim)
-            
+            embedding_V, embedding_Q, beta, gamma = None, None, None, None
         else:
             # Initialize the model
             rescal = RESCAL_SMKGE(
@@ -411,15 +415,27 @@ def process_fold(args):
         test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset(_,1)
         # Make the predictions
 
-        scores = lp.predict(
-            embedding_entity=embedding_entity,
-            embedding_relation=embedding_relation,
-            fold=1, test_samples=test_samples, test_labels=test_labels,
-            train_samples=train_samples, train_labels=train_labels
-            ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
-            embedding_V = embedding_Q
-            )
-         
+        if(args.train_metric):
+            scores = lp.predict(
+                embedding_entity=embedding_entity,
+                embedding_relation=embedding_relation,
+                fold=1, test_samples=test_samples, test_labels=test_labels,
+                train_samples=train_samples, train_labels=train_labels
+                ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+                embedding_V = embedding_V
+                )
+        else:
+            scores = lp.predict(
+                embedding_entity=embedding_entity,
+                embedding_relation=embedding_relation,
+                fold=1, test_samples=test_samples, test_labels=test_labels,
+                beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+                embedding_V = embedding_V
+                )
+
+
+        if(args.train_metric):
+            total_scores['Train ROC-AUC'] = scores['Train ROC-AUC'] + total_scores['Train ROC-AUC']
         total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
         total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']
         total_scores['MR'] = scores['MR'] + total_scores['MR']
@@ -428,6 +444,8 @@ def process_fold(args):
         total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
         total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
 
+    if(args.train_metric):
+        total_scores['Train ROC-AUC'] = total_scores['Train ROC-AUC']/fold_num
     total_scores['ROC-AUC'] = total_scores['ROC-AUC']/fold_num
     total_scores['PR-AUC'] = total_scores['PR-AUC']/fold_num
     total_scores['MR'] = total_scores['MR']/fold_num

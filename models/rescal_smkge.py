@@ -173,7 +173,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             first_term = eta.sum() - log_eta.sum()    
             
             # Calculate the second term for non-links
-            samples, weights = self.sample_case_control() # randomly sample to speed up
+            samples = self.sample_case_control() 
             e = torch.index_select(self.__e, 0, samples[0])
             e_t = torch.index_select(self.__e, 0, samples[2])
             r = torch.index_select(self.__R, 2, samples[1]) 
@@ -183,11 +183,11 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
                 gamma2 = torch.index_select(self.__gamma, 0, samples[0])
                 gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                second_term = (torch.nn.Softplus()(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()+ gamma2 + beta2) * weights).sum()   
+                second_term = (torch.nn.Softplus()(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()+ gamma2 + beta2) * self.__weights_per_sample).sum()   
             else:
-                second_term = (torch.nn.Softplus()(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()) * weights).sum()           
+                second_term = (torch.nn.Softplus()(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()           
 
-            loss = (-first_term + second_term) / (len(weights))
+            loss = (-first_term + second_term) / (len(self.__weights_per_sample))
             
         return loss
 
@@ -238,8 +238,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             first_term = eta.sum() - exp_eta.sum()
             
             # Calculate the second term for non-links
-            samples, weights = self.sample_case_control() # randomly sample 
-            weights = torch.tensor(weights)
+            samples = self.sample_case_control() # randomly sample 
             e = torch.index_select(self.__e, 0, samples[0])
             e_t = torch.index_select(self.__e, 0, samples[2])
             r = torch.index_select(self.__R, 2, samples[1])   
@@ -248,9 +247,9 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
                 gamma2 = torch.index_select(self.__gamma, 0, samples[0])
                 gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()+ gamma2 + beta2) * weights ).sum()   
+                second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()+ gamma2 + beta2) * self.__weights_per_sample ).sum()   
             else:
-                second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()) * weights).sum()          
+                second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()          
 
         # Loss = - A*eRe^T + exp(eRe^T) 
             loss = (-first_term + second_term) / len(weights)
@@ -309,9 +308,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             first_term = eta.sum() - exp_eta.sum()
             
             # Calculate the second term for non-links
-            samples, weights = self.sample_case_control() # randomly sample 
-            weights = torch.tensor(weights)
-  
+            samples = self.sample_case_control() 
+            
             if(self.__random_effect):
                 beta2 = torch.index_select(beta, 0, samples[0])
                 beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
@@ -320,9 +318,9 @@ class RESCAL_SMKGE(torch.nn.Module):
                 eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma2 + beta2
             else:
                 eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2))
-            second_term = (torch.exp(eta) * weights).sum()   
+            second_term = (torch.exp(eta) * self.__weights_per_sample).sum()   
 
-            loss = (-first_term + second_term) / len(weights)
+            loss = (-first_term + second_term) / len(self.__weights_per_sample)
             
         return loss
         
@@ -330,7 +328,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         loss = list()
         if(self.__strategy=="case_control"):
-            self.__degree_per_node = self.count_degree()
+            self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.count_weigths()
 
         for epoch in range(self.__epoch_num):
 
@@ -482,57 +480,55 @@ class RESCAL_SMKGE(torch.nn.Module):
         
         return loss   
      
-    # Calculate the degree of each node
-    def count_degree(self):
+    # Calculate the weights and samplesize of each sample for case control
+    def count_weigths(self, rank=5):
+        
+        edgeid_per_sample = list()
+        nodeid_per_sample = list()
+        weights_per_sample = list()
         triplets_by_relation = dict()
-        degrees = dict()
+    
         for subject, relation, object in self.__edges.T:
             if int(relation) not in triplets_by_relation:
                 triplets_by_relation[int(relation)] = list()
             triplets_by_relation[int(relation)].append((subject, object))
+            
         if len(triplets_by_relation) != self.__relations_num:
             for i in range(self.__relations_num):
                 if i not in triplets_by_relation:
                     triplets_by_relation[i] = [-1,-1]
+                    
         for key,value in triplets_by_relation.items():
             if value[0]!=-1:
-                degrees[key] = torch.bincount(torch.tensor(value).flatten())
+                degrees = torch.bincount(torch.tensor(value).flatten())
+                for count, degree in enumerate(degrees):
+                    if degree == 0:
+                        sample_size = 5
+                    else:
+                        sample_size = int(degree * rank)
+
+                    sample_size = min(self.__nodes_num, sample_size)
+                    
+                    # Create a list for weights_edges_per_relation
+                    weights_per_sample.extend([(self.__nodes_num - degree) / sample_size] * sample_size)
+                    nodeid_per_sample.extend([count] * sample_size)
+                    edgeid_per_sample.extend([key] * sample_size)
             else:
-                degrees[key] = torch.zeros(self.__nodes_num)
-        return degrees  
-    
-    def sample_case_control(self, rank=5):
-        # Check this part
-        weights_edges_per_relation = list()
-        sampled_edges = list()
-
-        for key, value in self.__degree_per_node.items(): 
-            for count, degree in enumerate(value):
-                if degree == 0:
-                    sample_size = 5
-                else:
-                    sample_size = int(degree * rank)
-
-                # Create a list for sampled nodes
-                sample_size = min(self.__nodes_num, sample_size)
-                sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64).tolist()
+                weights_per_sample.extend([(self.__nodes_num) / 5] * (5 * self.__nodes_num))
+                nodeid_per_sample.extend([count] * len(weights_per_sample))
+                edgeid_per_sample.extend([key] * len(weights_per_sample))
                 
-                # Sort the sampled nodes
-                sampled_nodes.sort()
+        weights_per_sample = torch.tensor(weights_per_sample, dtype=torch.float32)
+        nodeid_per_sample = torch.tensor(nodeid_per_sample, dtype=torch.int64)
+        edgeid_per_sample = torch.tensor(edgeid_per_sample, dtype=torch.int64) 
+        
+        return weights_per_sample, nodeid_per_sample, edgeid_per_sample
+    
+    def sample_case_control(self):
+        # Sample nodes
+        sample_size = len(self.__weights_per_sample)
+        sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+        sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
 
-                # Create lists for node_solid, edge_solid
-                node_solid = [count] * sample_size
-                edge_solid = [key] * sample_size
-
-                # Combine lists for node_solid, edge_solid, and sampled_nodes
-                sampled_edges.extend(list(zip(node_solid, edge_solid, sampled_nodes)))
-
-                # Create a list for weights_edges_per_relation
-                weights_edges_per_relation.extend([(self.__nodes_num - degree) / sample_size] * sample_size)
-
-        # Convert lists to tensors
-        sampled_edges = torch.tensor(sampled_edges, dtype=torch.int64).T
-        weights_edges_per_relation = torch.tensor(weights_edges_per_relation, dtype=torch.float64)  # Change the dtype here
-
-        return sampled_edges, weights_edges_per_relation
+        return sampled_edges
   

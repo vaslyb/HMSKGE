@@ -3,33 +3,23 @@ import os
 import pickle
 import torch
 from graphbase.graphbase import *
-import random
 
 class LinkPrediction(GraphBase):
 
     def __init__(self):
         GraphBase.__init__(self)
     
-    def create_negative_samples(self, triplestore, test_set_size = None, node_id = -1, edge_id = -1, nodes = -1, edges = -1):
+    def create_negative_samples(self, test_set_size):
         
-        existing_edges =  {frozenset(edge) for edge in map(tuple, triplestore)}
-        test_set_size = len(triplestore) if test_set_size is None else test_set_size
-        nodes = nodes if nodes != -1 else max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
-        edges = edges if edges != -1 else max(set(self.g_train[1])) + 1  
+        nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
+        edges = max(set(self.g_train[1])) + 1  
 
         # Create negative samples
-        test_neg_samples = list()
-        count = 0 
-        while (test_set_size!=count):
-            one_ran = node_id if (node_id>0) else random.randrange(nodes)
-            edge_ran = edge_id if (node_id>0) else random.randrange(edges)
-            two_ran = random.randrange(nodes)
-            # Check if the edge is not in the graph
-            if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
-                test_neg_samples.append([one_ran, edge_ran, two_ran])
-                existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
-                count += 1
-                
+        subject = torch.randint(nodes, (test_set_size,), dtype=torch.int64)
+        relation = torch.randint(edges, (test_set_size,), dtype=torch.int64)
+        object = torch.randint(nodes, (test_set_size,), dtype=torch.int64)
+        test_neg_samples = torch.stack((subject, relation, object)).T.tolist()
+                        
         return test_neg_samples
     
     def prepare_dataset(self, target_folder,fold):
@@ -39,15 +29,15 @@ class LinkPrediction(GraphBase):
         train_pos_samples = self.g_train.t().tolist()
         
         # Take negative samples    
-        test_neg_samples = self.create_negative_samples(test_pos_samples)
-        train_neg_samples = self.create_negative_samples(train_pos_samples)
+        test_neg_samples = self.create_negative_samples(len(test_pos_samples))
+        train_neg_samples = self.create_negative_samples(len(train_pos_samples))
         
-        # Prepare the positive and negative samples for test set
+        # Prepare the positive and negative samples 
         test_samples = test_pos_samples + test_neg_samples
-        test_labels = [True for _ in test_pos_samples]  + [False for _ in test_neg_samples] 
-        
+        test_labels = [True for _ in test_pos_samples]  + [False for _ in test_neg_samples]  
         train_samples = train_pos_samples + train_neg_samples
         train_labels = [True for _ in train_pos_samples]  + [False for _ in train_neg_samples]
+        
         # CV mode or not
         if(fold==0):
             # Save positive and negative samples for training and test sets
@@ -214,6 +204,8 @@ class LinkPrediction(GraphBase):
         if(train_samples!=None):
             train_roc = roc_auc_score(y_true=train_labels, y_score=train_preds)
             print("Train ROC-AUC result: ",train_roc)
+            scores['Train ROC-AUC'] = train_roc
+
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         precision, recall, _ = precision_recall_curve(y_true=test_labels, probas_pred=test_preds)
         auc_precision_recall = auc(recall, precision)
@@ -228,7 +220,7 @@ class LinkPrediction(GraphBase):
             gamma = gamma
             )
 
-        print("Test ROC-AUC result: ",test_roc)
+        print("ROC-AUC result: ",test_roc)
         print("PR-AUC result: ",auc_precision_recall)
         print("MR result: ",mr)
         print("MRR result: ",mrr)
