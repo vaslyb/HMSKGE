@@ -15,7 +15,7 @@ class LinkPrediction(GraphBase):
         nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
         edges = max(set(self.g_train[1])) + 1  
 
-        # Create randomly samples
+        # Create randomly negative samples
         # subject = torch.randint(nodes, (len(triplestore),), dtype=torch.int64)
         # relation = torch.randint(edges, (len(triplestore),), dtype=torch.int64)
         # object = torch.randint(nodes, (len(triplestore),), dtype=torch.int64)
