@@ -22,7 +22,7 @@ class LinkPrediction(GraphBase):
                         
         return test_neg_samples
     
-    def prepare_dataset(self, target_folder,fold):
+    def prepare_dataset(self, target_folder, fold):
 
         # Take positive samples
         test_pos_samples = self.g_test.t().tolist()
@@ -95,7 +95,7 @@ class LinkPrediction(GraphBase):
         rank2 = list()
         size = embedding_entity.shape[0]
         for sample in pos_test_samples:    
-            relation = torch.tensor([sample[1]]*size,dtype=torch.int64).view(size,1)
+            relation = torch.tensor([sample[1]]*size, dtype=torch.int64).view(size,1)
             
             if(beta!=None):
                 beta1 = torch.index_select(beta, 0, torch.tensor(sample[0])).repeat(size,1)
@@ -167,8 +167,8 @@ class LinkPrediction(GraphBase):
         return mr.item(), mrr.item(), hits1.item(), hits3.item(), hits10.item()
 
     def predict(self, embedding_entity, fold, test_samples, test_labels, train_samples = None, train_labels = None, beta=None, gamma= None, embedding_Q = None, embedding_V = None, embedding_relation = None):
-
-        if(fold==0): # Checks if we apply cv or not
+        # Checks if we apply cv or not
+        if(fold==0): 
             if(embedding_V!= None):
                 embedding_V = torch.load(embedding_V)
                 embedding_Q = torch.load(embedding_Q)
@@ -176,9 +176,11 @@ class LinkPrediction(GraphBase):
             else:
                 embedding_entity = torch.load(embedding_entity)
                 embedding_relation = torch.load(embedding_relation)
-            if(beta!=None): # Checks if we apply random effects or not
+            # Checks if we apply random effects or not
+            if(beta!=None): 
                 beta = torch.load(beta)
                 gamma = torch.load(gamma)
+                
         # Take the predictions from the model
         test_preds = self.extract_scalar_from_embeddings(
             edges=test_samples,
@@ -205,7 +207,7 @@ class LinkPrediction(GraphBase):
             train_roc = roc_auc_score(y_true=train_labels, y_score=train_preds)
             print("Train ROC-AUC result: ",train_roc)
             scores['Train ROC-AUC'] = train_roc
-
+            
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         precision, recall, _ = precision_recall_curve(y_true=test_labels, probas_pred=test_preds)
         auc_precision_recall = auc(recall, precision)

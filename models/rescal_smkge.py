@@ -23,7 +23,6 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__sampling_weights = torch.ones(self.__nodes_num, dtype=torch.float, device=device) 
         self.__device = device
         self.__likelihood_type = likelihood
-        # Parameters
         if(self.__likelihood_type=="bernoulli" or self.__likelihood_type=="poisson"):
             self.__e = self.__initialize_embeddings(init, init_path)
             self.__R = torch.nn.Parameter(
@@ -68,7 +67,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             if(init=="eigenvectors"):
                 # X/|X|, X eigenvectors of E
-                _, eig_vect = sp.sparse.linalg.eigs(E_weigthed, self.__dim, which='LM') 
+                _, eig_vect = sp.sparse.linalg.eigs(E_weigthed, self.__dim, which='LM') # LM stands for largest magnitude
                 X = eig_vect.real
                 rows_norm = np.linalg.norm(X, axis=1, ord=2) 
                 U_norm = torch.tensor((X.T / rows_norm).T)            
@@ -82,27 +81,30 @@ class RESCAL_SMKGE(torch.nn.Module):
                     diags_inv = 1.0 /diags
                 diags_inv[np.isinf(diags_inv)] = 0
                 DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
-
-                if(init=="chung_normalized"): # Spectral clustering algorithms for directed graphs
+                
+                # Spectral clustering algorithms for directed graphs
+                if(init=="chung_normalized"): 
                     # ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
                     tem=((DH @ (L @ DH)) + (DH @ (np.transpose(L) @ DH)))/2
-                    _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim, which='SA') # h for the symmetry check which do not take the last eigenvector
+                    _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim, which='SA') # h for the symmetry, SA stands for Smallest (algebraic) eigenvalues
                     X = eig_vect.real
-                    rows_norm = np.linalg.norm(X, axis=1,ord=2)
+                    rows_norm = np.linalg.norm(X, axis=1, ord=2)
                     U_norm =torch.tensor((X.T / rows_norm).T, dtype=torch.float)    
-
-                if(init=="normalized"): # Spectral clustering for symmetric normalized laplacian
+                
+                # Spectral clustering for symmetric normalized laplacian
+                if(init=="normalized"):
                     # D^-(1/2) L D^-(1/2)
-                    E_weigthed = (E_weigthed + E_weigthed.T)/2
+                    E_weigthed = (E_weigthed + E_weigthed.T)/2 #symmetrize the matrix
                     diags = E_weigthed.sum(axis=1).flatten()
                     D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
                     tem=DH @ (L @ DH)
-                    _, eig_vect = sp.sparse.linalg.eigsh(tem, self.__dim, which='SA') # h for the symmetry
+                    _, eig_vect = sp.sparse.linalg.eigsh(tem, self.__dim, which='SA') # h for the symmetry,SA for Smallest (algebraic) eigenvalues
                     X = eig_vect.real
                     rows_norm = np.linalg.norm(X, axis=1, ord=2)
                     U_norm =torch.tensor((X.T / rows_norm).T, dtype=torch.float)
-
-                elif(init=="left_normalized"): # Spectral clustering for left normalized laplacian
+                
+                # Spectral clustering for left normalized laplacian
+                elif(init=="left_normalized"): 
                     # D^-1 L 
                     E_weigthed = (E_weigthed + E_weigthed.T)/2
                     diags = E_weigthed.sum(axis=1).flatten()
@@ -116,13 +118,12 @@ class RESCAL_SMKGE(torch.nn.Module):
                     diags_inv[np.isinf(diags_inv)] = 0
                     DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
                     tem = DH @ L
-                    _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR')
+                    _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR') # SR for smallest real part
                     U_norm = torch.tensor(eig_vect.real,dtype=torch.float)
             e = torch.nn.Parameter(U_norm, requires_grad=True)
         return e
         
     # Bernoulli implementation
-
     def get_neg_likelihood_bernoulli(self, edges, weights, nodes=None):          
 
         if(self.__strategy=="batching"):
@@ -191,8 +192,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             
         return loss
 
-    # Poisson Implementation
-    
+    # Poisson Implementation   
     def get_neg_likelihood_poisson(self, edges, weights, nodes=None):
         if(self.__strategy=="batching"):
 
@@ -251,7 +251,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()          
 
-        # Loss = - A*eRe^T + exp(eRe^T) 
+            # Loss = - A*eRe^T + exp(eRe^T) 
             loss = (-first_term + second_term) / len(weights)
         
         return loss
@@ -264,7 +264,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
         
         if(self.__strategy=="batching"):
-            # Parameters z, V and Q
             z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
             zv = torch.matmul(z, self.__V).permute(1,2,0)
             zq = torch.matmul(z, self.__Q).permute(1,2,0)
@@ -459,6 +458,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         # Sample nodes
         sampled_nodes = torch.multinomial(self.__sampling_weights, self.__batch_size, replacement=False)
         sampled_nodes, _ = torch.sort(sampled_nodes, dim=0)
+        
         # Get the batch adjacency matrix
         M = torch.sparse_coo_tensor(self.__edges, self.__weights,size=[self.__nodes_num, self.__relations_num, self.__nodes_num]) 
         batch_M = torch.index_select(M, 0, sampled_nodes)
@@ -472,8 +472,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         return average_batch_loss
     
-    # Case Control
-                   
+    # Case Control                
     def __train_case_control(self):
         
         loss = self.forward(edges=self.__edges, weights=self.__weights)
@@ -508,8 +507,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                         sample_size = int(degree * rank)
 
                     sample_size = min(self.__nodes_num, sample_size)
-                    
-                    # Create a list for weights_edges_per_relation
+
                     weights_per_sample.extend([(self.__nodes_num - degree) / sample_size] * sample_size)
                     nodeid_per_sample.extend([count] * sample_size)
                     edgeid_per_sample.extend([key] * sample_size)
@@ -525,7 +523,6 @@ class RESCAL_SMKGE(torch.nn.Module):
         return weights_per_sample, nodeid_per_sample, edgeid_per_sample
     
     def sample_case_control(self):
-        # Sample nodes
         sample_size = len(self.__weights_per_sample)
         sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
         sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
