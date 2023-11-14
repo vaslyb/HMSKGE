@@ -3,23 +3,38 @@ import os
 import pickle
 import torch
 from graphbase.graphbase import *
+import random
 
 class LinkPrediction(GraphBase):
 
     def __init__(self):
         GraphBase.__init__(self)
     
-    def create_negative_samples(self, test_set_size):
+    def create_negative_samples(self, triplestore):
         
         nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
         edges = max(set(self.g_train[1])) + 1  
 
+        # Create randomly samples
+        # subject = torch.randint(nodes, (len(triplestore),), dtype=torch.int64)
+        # relation = torch.randint(edges, (len(triplestore),), dtype=torch.int64)
+        # object = torch.randint(nodes, (len(triplestore),), dtype=torch.int64)
+        # test_neg_samples = torch.stack((subject, relation, object)).T.tolist()
+
         # Create negative samples
-        subject = torch.randint(nodes, (test_set_size,), dtype=torch.int64)
-        relation = torch.randint(edges, (test_set_size,), dtype=torch.int64)
-        object = torch.randint(nodes, (test_set_size,), dtype=torch.int64)
-        test_neg_samples = torch.stack((subject, relation, object)).T.tolist()
-                        
+        existing_edges =  {frozenset(edge) for edge in map(tuple, triplestore)}
+        test_neg_samples = []
+        count = 0 
+        while (len(triplestore)!=count):
+            one_ran = random.randrange(nodes)
+            edge_ran = random.randrange(edges)
+            two_ran = random.randrange(nodes)
+            # Check if the edge is not in the graph
+            if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
+                test_neg_samples.append([one_ran, edge_ran, two_ran])
+                existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
+                count += 1
+
         return test_neg_samples
     
     def prepare_dataset(self, target_folder, fold):
@@ -29,8 +44,8 @@ class LinkPrediction(GraphBase):
         train_pos_samples = self.g_train.t().tolist()
         
         # Take negative samples    
-        test_neg_samples = self.create_negative_samples(len(test_pos_samples))
-        train_neg_samples = self.create_negative_samples(len(train_pos_samples))
+        test_neg_samples = self.create_negative_samples(test_pos_samples)
+        train_neg_samples = self.create_negative_samples(train_pos_samples)
         
         # Prepare the positive and negative samples 
         test_samples = test_pos_samples + test_neg_samples
@@ -61,12 +76,12 @@ class LinkPrediction(GraphBase):
             # Calculating ei*Rij*ej^T for each edge 
             e = torch.index_select(embedding_entity, 0, edges[0])
             e_t = torch.index_select(embedding_entity, 0, edges[2])
-            r = torch.index_select(embedding_relation, 2, edges[1])
+            r = torch.index_select(embedding_relation, 1, edges[1])
             
             if(beta!=None):
-                 features = (torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
+                 features = (torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
             else:
-                features = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(2,0,1)),e_t.unsqueeze(2)).squeeze().tolist()
+                features = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze().tolist()
 
         else:
             z = torch.index_select(embedding_entity, 0, edges[0])
@@ -110,7 +125,7 @@ class LinkPrediction(GraphBase):
             if(embedding_V==None):
                 # Calculate the values for (i,k,*)             
                 e = embedding_entity[sample[0]].repeat(size,1)
-                r = embedding_relation[:,:,sample[1]].unsqueeze(0).repeat(size,1,1)
+                r = embedding_relation[:,sample[1],:].unsqueeze(0).repeat(size,1,1)
                 e_t = embedding_entity.float()
                 if(beta!=None):
                     val1 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
@@ -203,6 +218,7 @@ class LinkPrediction(GraphBase):
                 )
 
         # Calculate the metrics of our model
+        scores = dict()
         if(train_samples!=None):
             train_roc = roc_auc_score(y_true=train_labels, y_score=train_preds)
             print("Train ROC-AUC result: ",train_roc)
@@ -230,7 +246,6 @@ class LinkPrediction(GraphBase):
         print("HITS@3 result: ",hits3)
         print("HITS@10 result: ",hits10)
 
-        scores = dict()
         scores['ROC-AUC'] = test_roc
         scores['PR-AUC'] = auc_precision_recall
         scores['MR'] = mr

@@ -284,7 +284,7 @@ def process_fold(args):
 
     total_scores = dict() 
     total_scores['Train ROC-AUC'] = 0
-    total_scores['Test ROC-AUC'] = 0
+    total_scores['ROC-AUC'] = 0
     total_scores['PR-AUC'] = 0
     total_scores['MR'] = 0
     total_scores['MRR'] = 0
