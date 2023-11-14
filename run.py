@@ -292,10 +292,11 @@ def process_fold(args):
     total_scores['HITS@3'] = 0
     total_scores['HITS@10'] = 0
 
-    # # Load data
+    # Load data
     edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
+    
     # Shuffling the data
     shuffled_indices = torch.randperm(edges.size()[0])
     edges = edges[shuffled_indices].T
@@ -404,7 +405,7 @@ def process_fold(args):
                 with open(args.save_path + "loss.pkl", 'wb') as file:
                     pickle.dump(loss, file)
                     
-            # get the embeddings
+            # Get the embeddings
             embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
 
         lp = LinkPrediction()
@@ -413,8 +414,8 @@ def process_fold(args):
         
         # Create test set
         test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset(_,1)
+        
         # Make the predictions
-
         if(args.train_metric):
             scores = lp.predict(
                 embedding_entity=embedding_entity,

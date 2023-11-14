@@ -212,11 +212,12 @@ class RESCAL_SMKGE(torch.nn.Module):
                 gamma = gamma.view(1, gamma.shape[1], gamma.shape[0])
                 eta = eta + beta + gamma
 
+            # A * eRe^T
+            first_term = (a*eta).sum()
+            
             # exp(eRe^T)
             second_term = torch.exp(eta).sum()
 
-            # A * eRe^T
-            first_term = (a*eta).sum()
             loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
 
         elif(self.__strategy=="case_control"):
@@ -275,14 +276,12 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta = beta.view(beta.shape[0], beta.shape[1], 1)    
                 eta = eta + gamma + beta 
              
-            # log(1+exp(eRe^T))) with constraint 20
-            exp_eta = torch.exp(eta)             
-
             # A * eRe^T
             a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
             first_term = (a*eta).sum() 
             
-            # log(1+exp(eRe^T)))
+            # exp(eRe^T)
+            exp_eta = torch.exp(eta)             
             second_term = exp_eta.sum()  
             
             loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
@@ -314,9 +313,9 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
                 gamma2 = torch.index_select(gamma, 0, samples[0])
                 gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma2 + beta2
+                eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1)) + gamma2 + beta2
             else:
-                eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2))
+                eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1))
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum()   
 
             loss = (-first_term + second_term) / len(self.__weights_per_sample)
@@ -330,7 +329,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.count_weigths()
 
         for epoch in range(self.__epoch_num):
-
             loss.append(float(self.__train_one_epoch(current_epoch=epoch)))
 
         return loss, self.__loss
@@ -473,8 +471,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         return average_batch_loss
     
     # Case Control                
-    def __train_case_control(self):
-        
+    def __train_case_control(self):     
         loss = self.forward(edges=self.__edges, weights=self.__weights)
         
         return loss   
