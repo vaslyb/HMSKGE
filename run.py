@@ -461,8 +461,8 @@ def graph_to_list(args, dataset_path):
                 if len(tokens) > 2:
                     weights.append(float(tokens[2]))
 
-    edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
-    weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
+    edges = torch.as_tensor(edges, dtype=torch.int, device=device).T
+    weights = torch.as_tensor(weights, dtype=torch.float, device=device)
     return edges, weights
 
 
@@ -502,7 +502,7 @@ def split_data_mst(args):
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
     
-    shuffled_indices = torch.randperm(edges.size()[0])
+    shuffled_indices = torch.randperm(edges.size()[0], device = device)
     edges = edges[shuffled_indices].T
     edges_transposed = edges.T
  
