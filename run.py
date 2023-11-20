@@ -222,16 +222,19 @@ def process_eval(args):
         with open(args.save_path+"results.json", "w") as json_file:
             json_file.write(json_string)    
 
-def process_fold(args):
+def process_cv(args):
 
-    # For folding we divide the dataset to train and test set 
+    # For cv we divide the dataset to train and test set 
     # based on the condition that the train set will be connected
     # then we apply cross-validation to define the the dimenions
     # and then apply it to test set with the best dimension
 
     # Gridsearch for the best dimension
     dims = [2,4,6,8,16,32,64,128,256]
-    
+ 
+    # Gridsearch for the best initialization
+    initializations = ["eigenvectors", "chung_normalized", "random", "normalized", "left_normalized"]
+   
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
     batch_size = args.batch_size
@@ -243,34 +246,26 @@ def process_fold(args):
     splits = list()
     splits = list(map(lambda x: x.to(device),torch.split(edges_train, fold_size, dim=1)))
 
-    scores_dim = {}
-    for dim in dims:
+    scores_search = {}
+    for initialization in initializations:
         total_scores = dict()
-        total_scores['ROC-AUC'] = 0
+        for dim in dims:
+            total_scores[dim] = 0
 
-        for num_fold in range(fold_num):
-            init_edge = torch.tensor([],dtype=torch.int) 
-            for i in range((fold_num-1)):
-                init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
-            edges_train_fold = init_edge
-            edges_val_fold = splits[(num_fold + fold_num-1)%fold_num]
-                    
-            print("Fold: ", num_fold)
-            if(args.likelihood == "als"):
+            for num_fold in range(fold_num):
+                init_edge = torch.tensor([],dtype=torch.int) 
+                for i in range((fold_num-1)):
+                    init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
+                edges_train_fold = init_edge
+                edges_val_fold = splits[(num_fold + fold_num-1)%fold_num]
+                        
+                print("Fold: ", num_fold)
 
-                T = transform_data_to_list(edges_train_fold, max_node, max_relation)
-        
-                # Calculate the embeddings with ALS      
-                rescal = RESCAL_ALS(T, dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
-                embedding_entity, embedding_relation = rescal.als()
-                embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(dim, max_relation, dim)
-                embedding_V, embedding_Q, beta, gamma = None, None, None, None
-            else:
                 # Initialize the model
                 rescal = RESCAL_SMKGE(
                     edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
                     , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
-                    max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
+                    max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
                     init_path = args.save_path, strategy = args.strategy
                 )
 
@@ -285,58 +280,52 @@ def process_fold(args):
                 # Get the embeddings
                 embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
 
-            lp = LinkPrediction()
+                lp = LinkPrediction()
 
-            lp.read_graph(edges_train_fold, edges_val_fold)
-            
-            # Create test set
-            val_samples_fold, val_labels_fold, train_samples_fold, train_labels_fold = lp.prepare_dataset(_,1)
-            
-            scores = lp.predict(
-                embedding_entity=embedding_entity,
-                embedding_relation=embedding_relation,
-                fold=1, test_samples=val_samples_fold, test_labels=val_labels_fold,
-                train_samples=train_samples_fold, train_labels=train_labels_fold
-                ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
-                embedding_V = embedding_V
-                )
-
-            total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
-
-        total_scores['ROC-AUC'] = total_scores['ROC-AUC']/fold_num
-        scores_dim[dim] = total_scores['ROC-AUC']
-        
-    best_dim = max(scores_dim, key=scores_dim.get)
-    print("Best dimension: ", best_dim)
-    
-    if(args.likelihood == "als"):
-
-        T = transform_data_to_list(edges_train, max_node, max_relation)
-
-        # Calculate the embeddings with ALS      
-        rescal = RESCAL_ALS(T, best_dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
-        embedding_entity, embedding_relation = rescal.als()
-        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(best_dim, max_relation, best_dim)
-        embedding_V, embedding_Q, beta, gamma = None, None, None, None
-    else:
-        # Initialize the model
-        rescal = RESCAL_SMKGE(
-            edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
-            , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
-            max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy
-        )
-
-        # Learn the embeddings
-        loss, _ = rescal.learn()
-
-        if(num_fold + 1 == fold_num):
-            rescal.plot(loss,args.save_path)
-            with open(args.save_path + "loss.pkl", 'wb') as file:
-                pickle.dump(loss, file)
+                lp.read_graph(edges_train_fold, edges_val_fold)
                 
-        # Get the embeddings
-        embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+                # Create test set
+                val_samples_fold, val_labels_fold, train_samples_fold, train_labels_fold = lp.prepare_dataset(_,1)
+                
+                scores = lp.predict(
+                    embedding_entity=embedding_entity,
+                    embedding_relation=embedding_relation,
+                    fold=1, test_samples=val_samples_fold, test_labels=val_labels_fold,
+                    train_samples=train_samples_fold, train_labels=train_labels_fold
+                    ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+                    embedding_V = embedding_V
+                    )
+
+                total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
+
+            total_scores[dim] = total_scores[dim]/fold_num
+            
+            scores_search[(initialization,dim)] = total_scores[dim]
+        
+    best_hyper = max(scores_search, key=scores_search.get)
+    best_dim = best_hyper[1]
+    best_init = best_hyper[0]
+    print("Best dimension: ", best_dim)
+    print("Best initialization: ", best_init)
+    
+    # Initialize the model
+    rescal = RESCAL_SMKGE(
+        edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+        , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
+        max_node=max_node, max_rel=max_relation, init=best_init, random_effects=args.effects,
+        init_path = args.save_path, strategy = args.strategy
+    )
+
+    # Learn the embeddings
+    loss, _ = rescal.learn()
+
+    if(num_fold + 1 == fold_num):
+        rescal.plot(loss,args.save_path)
+        with open(args.save_path + "loss.pkl", 'wb') as file:
+            pickle.dump(loss, file)
+            
+    # Get the embeddings
+    embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
 
     lp = LinkPrediction()
 
@@ -354,13 +343,20 @@ def process_fold(args):
         embedding_V = embedding_V
         )
     scores['Dimensions'] = best_dim
+    scores['Initialization'] = best_init    
 
     if not os.path.exists(args.save_path):
         os.makedirs(args.save_path) 
 
-    json_string = json.dumps(total_scores, indent=4)  
+
+    json_string = json.dumps(scores_search, indent=4)  
 
     with open(args.save_path+"results.json", "w") as json_file:
+        json_file.write(json_string)  
+
+    json_string = json.dumps(scores, indent=4)  
+
+    with open(args.save_path+"best_results.json", "w") as json_file:
         json_file.write(json_string)   
     
 def process_train_test(args):
@@ -583,4 +579,7 @@ if __name__ == "__main__":
     elif(args.procedure == "train_test"):
         process_train_test(args)
     else:
-        process_fold(args)
+        if(args.likelihood == "als"):
+            print("Cross-validation is not supported for ALS")
+            exit(0)
+        process_cv(args)
