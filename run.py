@@ -251,7 +251,9 @@ def process_cv(args):
         total_scores = dict()
         for dim in dims:
             total_scores[dim] = 0
-
+            print("Initialization: ", initialization)
+            print("Dimension: ", dim)
+            
             for num_fold in range(fold_num):
                 init_edge = torch.tensor([],dtype=torch.int) 
                 for i in range((fold_num-1)):
@@ -377,9 +379,9 @@ def process_train_test(args):
         T = transform_data_to_list(edges_train, max_node, max_relation)
             
         # Calculate the embeddings with ALS      
-        rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+        rescal = RESCAL_ALS(T, dim, init='nvecs', lambda_A=10, lambda_R=10)
         embedding_entity, embedding_relation = rescal.als()
-        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(args.dim, max_relation, args.dim)
+        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(dim, max_relation, dim)
         embedding_V, embedding_Q, beta, gamma = None, None, None, None
     else:
         # Initialize the model
@@ -405,7 +407,7 @@ def process_train_test(args):
     lp.read_graph(edges_train, edges_test)
     
     # Create test set
-    test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset(_,1)
+    test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset("",1)
     
     # Make the predictions
     if(args.train_metric):
