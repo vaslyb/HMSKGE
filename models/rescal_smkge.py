@@ -316,7 +316,6 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
                 gamma2 = torch.index_select(gamma, 0, samples[0])
                 gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                print(torch.matmul(z,v).shape)
                 eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1)) + gamma2 + beta2
             else:
                 eta = - (1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1))

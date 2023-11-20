@@ -221,7 +221,6 @@ class LinkPrediction(GraphBase):
         # Calculate the metrics of our model
         scores = dict()
         if(train_samples!=None):
-            print(train_preds)
             train_roc = roc_auc_score(y_true=train_labels, y_score=train_preds)
             print("Train ROC-AUC result: ",train_roc)
             scores['Train ROC-AUC'] = train_roc

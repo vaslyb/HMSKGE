@@ -90,7 +90,7 @@ def parse_arguments():
     
     # Cross validation mode / train-test mode
 
-    fold_parser = subparsers.add_parser('fold','train_test')
+    fold_parser = subparsers.add_parser('fold', aliases=['train_test'])
 
     fold_parser.add_argument(
         '--dataset', type=str, required=True, help='Direcotry of the dataset'
@@ -119,6 +119,8 @@ def parse_arguments():
     return parser.parse_args()
 
 def process_train(args):
+
+    # Train the model and save the embeddings
 
     dataset_path = args.dataset
     save_path = args.save_path
@@ -178,6 +180,10 @@ def process_train(args):
 
 def process_eval(args):
 
+    # Preparing the dataset by creating negative samples 
+    # equal to the number of positive samples and then 
+    # predicting their probabilities with the trained model
+    
     lp = LinkPrediction()
 
     if args.action == "prepare":
@@ -223,7 +229,9 @@ def process_fold(args):
     # then we apply cross-validation to define the the dimenions
     # and then apply it to test set with the best dimension
 
+    # Gridsearch for the best dimension
     dims = [2,4,6,8,16,32,64,128,256]
+    
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
     batch_size = args.batch_size
@@ -233,8 +241,7 @@ def process_fold(args):
     fold_num = args.num_folds
     fold_size = int(len(edges_train[0])/fold_num)
     splits = list()
-    if(args.mst ==1):
-        splits = list(map(lambda x: x.to(device),torch.split(edges_train, fold_size, dim=1)))
+    splits = list(map(lambda x: x.to(device),torch.split(edges_train, fold_size, dim=1)))
 
     scores_dim = {}
     for dim in dims:
@@ -358,7 +365,9 @@ def process_fold(args):
     
 def process_train_test(args):
     
-    # In this case we train the model on the whole training set and we test it on the whole test set
+    # We train the model on the whole training set 
+    # and we test it on the whole test set the split 
+    # is done based on Minimum Spanning Tree
     
     dim = args.dim
     epoch_num = args.epoch_num
@@ -366,18 +375,7 @@ def process_train_test(args):
     batch_size = args.batch_size
     lr = args.lr
 
-    total_scores = dict() 
-    total_scores['Train ROC-AUC'] = 0
-    total_scores['ROC-AUC'] = 0
-    total_scores['PR-AUC'] = 0
-    total_scores['MR'] = 0
-    total_scores['MRR'] = 0
-    total_scores['HITS@1'] = 0
-    total_scores['HITS@3'] = 0
-    total_scores['HITS@10'] = 0
-
     max_node, max_relation, edges_train, edges_test = split_data_mst(args)
-        
     if(args.likelihood == "als"):
 
         T = transform_data_to_list(edges_train, max_node, max_relation)
@@ -432,20 +430,10 @@ def process_train_test(args):
             embedding_V = embedding_V
             )
 
-    if(args.train_metric):
-        total_scores['Train ROC-AUC'] = scores['Train ROC-AUC'] + total_scores['Train ROC-AUC']
-    total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
-    total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']
-    total_scores['MR'] = scores['MR'] + total_scores['MR']
-    total_scores['MRR'] = scores['MRR'] + total_scores['MRR']
-    total_scores['HITS@1'] = scores['HITS@1'] + total_scores['HITS@1']
-    total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
-    total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
-
     if not os.path.exists(args.save_path):
         os.makedirs(args.save_path) 
 
-    json_string = json.dumps(total_scores, indent=4)  
+    json_string = json.dumps(scores, indent=4)  
 
     with open(args.save_path+"results.json", "w") as json_file:
         json_file.write(json_string)
@@ -516,12 +504,13 @@ def split_data_mst(args):
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
     
-    max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
-    max_relation = torch.max(edges[1])+1
-
     shuffled_indices = torch.randperm(edges.size()[0])
     edges = edges[shuffled_indices].T
     edges_transposed = edges.T
+ 
+    max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
+    max_relation = torch.max(edges[1])+1
+
  
     if(args.mst == 1):
         # Calculating the minimum spanning tree
