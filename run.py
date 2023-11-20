@@ -379,7 +379,7 @@ def process_train_test(args):
         T = transform_data_to_list(edges_train, max_node, max_relation)
             
         # Calculate the embeddings with ALS      
-        rescal = RESCAL_ALS(T, dim, init='nvecs', lambda_A=10, lambda_R=10)
+        rescal = RESCAL_ALS(T, dim, init='nvecs', lambda_A=42, lambda_R=0)
         embedding_entity, embedding_relation = rescal.als()
         embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(dim, max_relation, dim)
         embedding_V, embedding_Q, beta, gamma = None, None, None, None
