@@ -35,7 +35,7 @@ def parse_arguments():
         '--strategy', type=str, default="batching", required=False, help="The strategy of training"
     )
     parser.add_argument(
-        '--folding', type=int, default=1, required=False, help="if use dynamic folding"
+        '--mst', type=int, default=1, required=False, help="if use minimum spanning tree for calculating the training set"
     )
     parser.add_argument(
         '--train_metric', type=int, default=True, required=False, help="Show ROC-AUC in training data"
@@ -88,9 +88,9 @@ def parse_arguments():
         '--directory', type=str, required=True, help='Directory path for saving the embeddings and the results, and loading the dataset'
         )
     
-    # Cross validation mode
+    # Cross validation mode / train-test mode
 
-    fold_parser = subparsers.add_parser('fold')
+    fold_parser = subparsers.add_parser('fold','train_test')
 
     fold_parser.add_argument(
         '--dataset', type=str, required=True, help='Direcotry of the dataset'
@@ -114,37 +114,9 @@ def parse_arguments():
         '--lr', type=float, default=0.1, required=False, help='Learning rate'
     )
     fold_parser.add_argument(
-        '--num_folds', type=int, default=10, required=False, help='The number of folds'
+        '--num_folds', type=int, default=5, required=False, help='The number of folds'
     )
     return parser.parse_args()
-
-def graph_to_list(args, dataset_path):
-
-    # Read the graph to a list
-
-    edges, weights = [],[]
-    with open(dataset_path, 'r') as f:    
-        for line in f.readlines():
-
-            tokens = line.strip().split()
-            if(args.triplet==1):
-
-                u, r, v = int(tokens[0]), int(tokens[1]), int(tokens[2])
-
-                # Add the edge
-                edges.append([u, r, v])
-                if len(tokens) > 3:
-                    weights.append(float(tokens[3]))
-            else:
-                u, v = int(tokens[0]), int(tokens[1])
-                # Add the edge
-                edges.append([u,1,v])
-                if len(tokens) > 2:
-                    weights.append(float(tokens[2]))
-
-    edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
-    weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
-    return edges, weights
 
 def process_train(args):
 
@@ -159,39 +131,16 @@ def process_train(args):
     edges_test, _ = graph_to_list(args, dataset_path+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
     edges = edges[torch.randperm(edges.size()[0])].T
+    edges_train = edges[:,:int(0.9*len(edges[0]))]
+    edges_test = edges[:,int(0.9*len(edges[0])):]
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
     
     if(args.likelihood == "als"):
 
         # Transform data to desirable format, list of sparse matrices
+        T = transform_data_to_list(edges_train, max_node, max_relation)
 
-        triplets_by_relation = {}
-        for subject, relation, object in edges_train.T:
-            if int(relation) not in triplets_by_relation:
-                triplets_by_relation[int(relation)] = []
-            triplets_by_relation[int(relation)].append((subject, object))
-        if len(triplets_by_relation)!=max_relation:
-            for i in range(max_relation):
-                if i not in triplets_by_relation:
-                    triplets_by_relation[i] = [-1,-1]
-        T = list()
-        for relation, relation_triplets in triplets_by_relation.items():
-            if relation_triplets[0] == -1:
-
-                sparse_torch = torch.sparse.FloatTensor(*torch.Size([max_node , max_node]))
-                T.append(sparse_torch)
-            else:
-                # Extract row indices, column indices, and data for the sparse matrix
-                rows, cols = zip(*relation_triplets)
-                rows = torch.tensor([int(value) for value in rows], dtype=torch.float32)
-                cols = torch.tensor([int(value) for value in cols], dtype=torch.float32)
-            
-                data = torch.ones(len(rows), dtype=torch.float32)  
-                shape = (max_node, max_node)
-
-                sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
-                T.append(sparse_torch)
         rescal = RESCAL_ALS(T, dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
 
         embedding_entity, embedding_relation = rescal.als()
@@ -267,15 +216,150 @@ def process_eval(args):
         with open(args.save_path+"results.json", "w") as json_file:
             json_file.write(json_string)    
 
-
 def process_fold(args):
 
-    # For folding we calculate firstly the minimum spanning tree, 
-    # secondly we keep the tree as part of training dataset 
-    # and the rest of the graph we use it as a folding dataset
-    # we apply folding with number of folds choosen in a way that 
-    # the whole test set will be the 1/10 of the whole graph
+    # For folding we divide the dataset to train and test set 
+    # based on the condition that the train set will be connected
+    # then we apply cross-validation to define the the dimenions
+    # and then apply it to test set with the best dimension
 
+    dims = [2,4,6,8,16,32,64,128,256]
+    epoch_num = args.epoch_num
+    steps_per_epoch = args.spe
+    batch_size = args.batch_size
+    lr = args.lr
+    max_node, max_relation, edges_train, edges_test = split_data_mst(args)
+    
+    fold_num = args.num_folds
+    fold_size = int(len(edges_train[0])/fold_num)
+    splits = list()
+    if(args.mst ==1):
+        splits = list(map(lambda x: x.to(device),torch.split(edges_train, fold_size, dim=1)))
+
+    scores_dim = {}
+    for dim in dims:
+        total_scores = dict()
+        total_scores['ROC-AUC'] = 0
+
+        for num_fold in range(fold_num):
+            init_edge = torch.tensor([],dtype=torch.int) 
+            for i in range((fold_num-1)):
+                init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
+            edges_train_fold = init_edge
+            edges_val_fold = splits[(num_fold + fold_num-1)%fold_num]
+                    
+            print("Fold: ", num_fold)
+            if(args.likelihood == "als"):
+
+                T = transform_data_to_list(edges_train_fold, max_node, max_relation)
+        
+                # Calculate the embeddings with ALS      
+                rescal = RESCAL_ALS(T, dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+                embedding_entity, embedding_relation = rescal.als()
+                embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(dim, max_relation, dim)
+                embedding_V, embedding_Q, beta, gamma = None, None, None, None
+            else:
+                # Initialize the model
+                rescal = RESCAL_SMKGE(
+                    edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+                    , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
+                    max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
+                    init_path = args.save_path, strategy = args.strategy
+                )
+
+                # Learn the embeddings
+                loss, _ = rescal.learn()
+
+                if(num_fold + 1 == fold_num):
+                    rescal.plot(loss,args.save_path)
+                    with open(args.save_path + "loss.pkl", 'wb') as file:
+                        pickle.dump(loss, file)
+                        
+                # Get the embeddings
+                embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+
+            lp = LinkPrediction()
+
+            lp.read_graph(edges_train_fold, edges_val_fold)
+            
+            # Create test set
+            val_samples_fold, val_labels_fold, train_samples_fold, train_labels_fold = lp.prepare_dataset(_,1)
+            
+            scores = lp.predict(
+                embedding_entity=embedding_entity,
+                embedding_relation=embedding_relation,
+                fold=1, test_samples=val_samples_fold, test_labels=val_labels_fold,
+                train_samples=train_samples_fold, train_labels=train_labels_fold
+                ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+                embedding_V = embedding_V
+                )
+
+            total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
+
+        total_scores['ROC-AUC'] = total_scores['ROC-AUC']/fold_num
+        scores_dim[dim] = total_scores['ROC-AUC']
+        
+    best_dim = max(scores_dim, key=scores_dim.get)
+    print("Best dimension: ", best_dim)
+    
+    if(args.likelihood == "als"):
+
+        T = transform_data_to_list(edges_train, max_node, max_relation)
+
+        # Calculate the embeddings with ALS      
+        rescal = RESCAL_ALS(T, best_dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+        embedding_entity, embedding_relation = rescal.als()
+        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(best_dim, max_relation, best_dim)
+        embedding_V, embedding_Q, beta, gamma = None, None, None, None
+    else:
+        # Initialize the model
+        rescal = RESCAL_SMKGE(
+            edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+            , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
+            max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
+            init_path = args.save_path, strategy = args.strategy
+        )
+
+        # Learn the embeddings
+        loss, _ = rescal.learn()
+
+        if(num_fold + 1 == fold_num):
+            rescal.plot(loss,args.save_path)
+            with open(args.save_path + "loss.pkl", 'wb') as file:
+                pickle.dump(loss, file)
+                
+        # Get the embeddings
+        embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+
+    lp = LinkPrediction()
+
+    lp.read_graph(edges_train, edges_test)
+
+    # Create test set
+    test_samples, test_labels, train_samples, train_labels_ = lp.prepare_dataset(_,1)
+
+    scores = lp.predict(
+        embedding_entity=embedding_entity,
+        embedding_relation=embedding_relation,
+        fold=1, test_samples=test_samples, test_labels=test_labels,
+        train_samples=train_samples, train_labels=train_labels_
+        ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+        embedding_V = embedding_V
+        )
+    scores['Dimensions'] = best_dim
+
+    if not os.path.exists(args.save_path):
+        os.makedirs(args.save_path) 
+
+    json_string = json.dumps(total_scores, indent=4)  
+
+    with open(args.save_path+"results.json", "w") as json_file:
+        json_file.write(json_string)   
+    
+def process_train_test(args):
+    
+    # In this case we train the model on the whole training set and we test it on the whole test set
+    
     dim = args.dim
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
@@ -292,19 +376,154 @@ def process_fold(args):
     total_scores['HITS@3'] = 0
     total_scores['HITS@10'] = 0
 
-    # Load data
+    max_node, max_relation, edges_train, edges_test = split_data_mst(args)
+        
+    if(args.likelihood == "als"):
+
+        T = transform_data_to_list(edges_train, max_node, max_relation)
+            
+        # Calculate the embeddings with ALS      
+        rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
+        embedding_entity, embedding_relation = rescal.als()
+        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(args.dim, max_relation, args.dim)
+        embedding_V, embedding_Q, beta, gamma = None, None, None, None
+    else:
+        # Initialize the model
+        rescal = RESCAL_SMKGE(
+            edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+            , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
+            max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
+            init_path = args.save_path, strategy = args.strategy
+        )
+
+        # Learn the embeddings
+        loss, _ = rescal.learn()
+
+        rescal.plot(loss,args.save_path)
+        with open(args.save_path + "loss.pkl", 'wb') as file:
+            pickle.dump(loss, file)
+                
+        # Get the embeddings
+        embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+
+    lp = LinkPrediction()
+
+    lp.read_graph(edges_train, edges_test)
+    
+    # Create test set
+    test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset(_,1)
+    
+    # Make the predictions
+    if(args.train_metric):
+        scores = lp.predict(
+            embedding_entity=embedding_entity,
+            embedding_relation=embedding_relation,
+            fold=1, test_samples=test_samples, test_labels=test_labels,
+            train_samples=train_samples, train_labels=train_labels
+            ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+            embedding_V = embedding_V
+            )
+    else:
+        scores = lp.predict(
+            embedding_entity=embedding_entity,
+            embedding_relation=embedding_relation,
+            fold=1, test_samples=test_samples, test_labels=test_labels,
+            beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+            embedding_V = embedding_V
+            )
+
+    if(args.train_metric):
+        total_scores['Train ROC-AUC'] = scores['Train ROC-AUC'] + total_scores['Train ROC-AUC']
+    total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
+    total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']
+    total_scores['MR'] = scores['MR'] + total_scores['MR']
+    total_scores['MRR'] = scores['MRR'] + total_scores['MRR']
+    total_scores['HITS@1'] = scores['HITS@1'] + total_scores['HITS@1']
+    total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
+    total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
+
+    if not os.path.exists(args.save_path):
+        os.makedirs(args.save_path) 
+
+    json_string = json.dumps(total_scores, indent=4)  
+
+    with open(args.save_path+"results.json", "w") as json_file:
+        json_file.write(json_string)
+
+
+def graph_to_list(args, dataset_path):
+
+    # Read the graph to a list
+
+    edges, weights = [],[]
+    with open(dataset_path, 'r') as f:    
+        for line in f.readlines():
+
+            tokens = line.strip().split()
+            if(args.triplet==1):
+
+                u, r, v = int(tokens[0]), int(tokens[1]), int(tokens[2])
+
+                # Add the edge
+                edges.append([u, r, v])
+                if len(tokens) > 3:
+                    weights.append(float(tokens[3]))
+            else:
+                u, v = int(tokens[0]), int(tokens[1])
+                # Add the edge
+                edges.append([u,1,v])
+                if len(tokens) > 2:
+                    weights.append(float(tokens[2]))
+
+    edges = torch.as_tensor(edges, dtype=torch.int, device=torch.device("cpu")).T
+    weights = torch.as_tensor(weights, dtype=torch.float, device=torch.device("cpu"))
+    return edges, weights
+
+
+def transform_data_to_list(edges_train, max_node, max_relation):
+    # Transform data to desirable format, list of sparse matrices
+    triplets_by_relation = {}
+    for subject, relation, object in edges_train.T:
+        if int(relation) not in triplets_by_relation:
+            triplets_by_relation[int(relation)] = []
+        triplets_by_relation[int(relation)].append((subject, object))
+    if len(triplets_by_relation)!=max_relation:
+        for i in range(max_relation):
+            if i not in triplets_by_relation:
+                triplets_by_relation[i] = [-1,-1]
+    T = list()
+    for relation, relation_triplets in triplets_by_relation.items():
+        if relation_triplets[0] == -1:
+
+            sparse_torch = torch.sparse.FloatTensor(*torch.Size([max_node , max_node]))
+            T.append(sparse_torch)
+        else:
+            # Extract row indices, column indices, and data for the sparse matrix
+            rows, cols = zip(*relation_triplets)
+            rows = torch.tensor([int(value) for value in rows], dtype=torch.float32)
+            cols = torch.tensor([int(value) for value in cols], dtype=torch.float32)
+        
+            data = torch.ones(len(rows), dtype=torch.float32)  
+            shape = (max_node, max_node)
+
+            sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
+            T.append(sparse_torch) 
+    return T
+
+def split_data_mst(args):
+
     edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
     
-    # Shuffling the data
-    shuffled_indices = torch.randperm(edges.size()[0])
-    edges = edges[shuffled_indices].T
-    edges_transposed = edges.T
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
 
-    if(args.folding ==1):
+    shuffled_indices = torch.randperm(edges.size()[0])
+    edges = edges[shuffled_indices].T
+    edges_transposed = edges.T
+ 
+    if(args.mst == 1):
         # Calculating the minimum spanning tree
         edgelist = [[int(sublist[0]), int(sublist[2])] for sublist in edges.T]
         G = nx.Graph()
@@ -331,140 +550,40 @@ def process_fold(args):
     if(fold_num!=1):
         # Split the data
         splits = list()
-        if(args.folding ==1):
+        if(args.mst ==1):
             splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
         else:
             splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
 
-    for num_fold in range(fold_num):
-
-        scores = dict() 
-        if(fold_num!=1):
-            init_edge = torch.tensor([],dtype=torch.int) 
-            for i in range((fold_num-1)):
-                init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
-            if(args.folding ==1):
-                edges_train = torch.cat((edges_solid,init_edge),dim=1)
-            else:
-                edges_train = init_edge
-            edges_test = splits[(num_fold + fold_num-1)%fold_num]
-        elif((len(edges_fluid[0])*10)>(len(edges[0]))):
-            edges_train = edges_solid
-            edges_test = edges_fluid
+    if(fold_num!=1):
+        
+        splits = list()
+        if(args.mst ==1):
+            splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
+        else:
+            splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
             
-        print("Fold: ",num_fold)
-        if(args.likelihood == "als"):
-
-            # Transform data to desirable format, list of sparse matrices
-            triplets_by_relation = {}
-            for subject, relation, object in edges_train.T:
-                if int(relation) not in triplets_by_relation:
-                    triplets_by_relation[int(relation)] = []
-                triplets_by_relation[int(relation)].append((subject, object))
-            if len(triplets_by_relation)!=max_relation:
-                for i in range(max_relation):
-                    if i not in triplets_by_relation:
-                        triplets_by_relation[i] = [-1,-1]
-            T = list()
-            for relation, relation_triplets in triplets_by_relation.items():
-                if relation_triplets[0] == -1:
-
-                    sparse_torch = torch.sparse.FloatTensor(*torch.Size([max_node , max_node]))
-                    T.append(sparse_torch)
-                else:
-                    # Extract row indices, column indices, and data for the sparse matrix
-                    rows, cols = zip(*relation_triplets)
-                    rows = torch.tensor([int(value) for value in rows], dtype=torch.float32)
-                    cols = torch.tensor([int(value) for value in cols], dtype=torch.float32)
-                
-                    data = torch.ones(len(rows), dtype=torch.float32)  
-                    shape = (max_node, max_node)
-
-                    sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
-                    T.append(sparse_torch)
-              
-            # Calculate the embeddings with ALS      
-            rescal = RESCAL_ALS(T, args.dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
-            embedding_entity, embedding_relation = rescal.als()
-            embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(args.dim, max_relation, args.dim)
-            embedding_V, embedding_Q, beta, gamma = None, None, None, None
+        init_edge = torch.tensor([],dtype=torch.int) 
+        for i in range((fold_num-1)):
+            init_edge = torch.cat((init_edge,splits[(i)%fold_num]),dim=1)
+        if(args.mst ==1):
+            edges_train = torch.cat((edges_solid,init_edge),dim=1)
         else:
-            # Initialize the model
-            rescal = RESCAL_SMKGE(
-                edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
-                , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
-                max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-                init_path = args.save_path, strategy = args.strategy
-            )
-
-            # Learn the embeddings
-            loss, _ = rescal.learn()
-
-            if(num_fold + 1 == fold_num):
-                rescal.plot(loss,args.save_path)
-                with open(args.save_path + "loss.pkl", 'wb') as file:
-                    pickle.dump(loss, file)
-                    
-            # Get the embeddings
-            embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
-
-        lp = LinkPrediction()
-
-        lp.read_graph(edges_train, edges_test)
+            edges_train = init_edge
+            
+        edges_test = splits[fold_num-1]
         
-        # Create test set
-        test_samples, test_labels, train_samples, train_labels = lp.prepare_dataset(_,1)
+    elif((len(edges_fluid[0])*10)>(len(edges[0]))):
+        edges_train = edges_solid
+        edges_test = edges_fluid
         
-        # Make the predictions
-        if(args.train_metric):
-            scores = lp.predict(
-                embedding_entity=embedding_entity,
-                embedding_relation=embedding_relation,
-                fold=1, test_samples=test_samples, test_labels=test_labels,
-                train_samples=train_samples, train_labels=train_labels
-                ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
-                embedding_V = embedding_V
-                )
-        else:
-            scores = lp.predict(
-                embedding_entity=embedding_entity,
-                embedding_relation=embedding_relation,
-                fold=1, test_samples=test_samples, test_labels=test_labels,
-                beta = beta, gamma = gamma, embedding_Q = embedding_Q,
-                embedding_V = embedding_V
-                )
+    else:
+        train_size = int(0.9*len(edges[0]))
+        edges_train = edges[:,:train_size]
+        edges_test = edges[:,train_size:]
 
+    return max_node, max_relation, edges_train, edges_test
 
-        if(args.train_metric):
-            total_scores['Train ROC-AUC'] = scores['Train ROC-AUC'] + total_scores['Train ROC-AUC']
-        total_scores['ROC-AUC'] = scores['ROC-AUC'] + total_scores['ROC-AUC']
-        total_scores['PR-AUC'] = scores['PR-AUC'] + total_scores['PR-AUC']
-        total_scores['MR'] = scores['MR'] + total_scores['MR']
-        total_scores['MRR'] = scores['MRR'] + total_scores['MRR']
-        total_scores['HITS@1'] = scores['HITS@1'] + total_scores['HITS@1']
-        total_scores['HITS@3'] = scores['HITS@3'] + total_scores['HITS@3']  
-        total_scores['HITS@10'] = scores['HITS@10'] + total_scores['HITS@10']
-
-    if(args.train_metric):
-        total_scores['Train ROC-AUC'] = total_scores['Train ROC-AUC']/fold_num
-    total_scores['ROC-AUC'] = total_scores['ROC-AUC']/fold_num
-    total_scores['PR-AUC'] = total_scores['PR-AUC']/fold_num
-    total_scores['MR'] = total_scores['MR']/fold_num
-    total_scores['MRR'] = total_scores['MRR']/fold_num
-    total_scores['HITS@1'] = total_scores['HITS@1']/fold_num
-    total_scores['HITS@3'] = total_scores['HITS@3']/fold_num
-    total_scores['HITS@10'] = total_scores['HITS@10']/fold_num
-
-    print("Overall results")
-    print(total_scores)
-
-    if not os.path.exists(args.save_path):
-        os.makedirs(args.save_path) 
-
-    json_string = json.dumps(total_scores, indent=4)  
-
-    with open(args.save_path+"results.json", "w") as json_file:
-        json_file.write(json_string)
 
 if __name__ == "__main__":
     args = parse_arguments()
@@ -472,5 +591,7 @@ if __name__ == "__main__":
         process_train(args)    
     elif(args.procedure == "evaluate"):
         process_eval(args)
+    elif(args.procedure == "train_test"):
+        process_train_test(args)
     else:
         process_fold(args)

@@ -72,6 +72,7 @@ class LinkPrediction(GraphBase):
             beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
             gamma = torch.index_select(gamma, 0, edges[0])
             gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+        
         if(embedding_V==None):
             # Calculating ei*Rij*ej^T for each edge 
             e = torch.index_select(embedding_entity, 0, edges[0])
@@ -79,7 +80,7 @@ class LinkPrediction(GraphBase):
             r = torch.index_select(embedding_relation, 1, edges[1])
             
             if(beta!=None):
-                 features = (torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
+                features = (torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
             else:
                 features = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze().tolist()
 
@@ -90,7 +91,7 @@ class LinkPrediction(GraphBase):
             v = torch.index_select(embedding_V, 2, edges[1])
             
             if(beta!=None):
-                 features = (-(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma + beta).tolist()
+                features = (-(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma + beta).tolist()
             else:
                 features = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)).tolist()
 
@@ -220,6 +221,7 @@ class LinkPrediction(GraphBase):
         # Calculate the metrics of our model
         scores = dict()
         if(train_samples!=None):
+            print(train_preds)
             train_roc = roc_auc_score(y_true=train_labels, y_score=train_preds)
             print("Train ROC-AUC result: ",train_roc)
             scores['Train ROC-AUC'] = train_roc
