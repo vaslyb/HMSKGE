@@ -51,9 +51,6 @@ class RESCAL_SMKGE(torch.nn.Module):
 
     def __initialize_embeddings(self, init, init_path):
 
-
-        # To make it for torch
-
         # Initialization of the embeddings 
         if(init=="random"):
             e = torch.nn.Parameter(
@@ -66,60 +63,67 @@ class RESCAL_SMKGE(torch.nn.Module):
             # Sum over the relations, cannot run with GPUs
             E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num, self.__nodes_num])
             E_weigthed = torch.sparse.sum(E, dim=1).to_dense()
+            print( torch.any(E_weigthed < 0).item())
+            
+            # Add larger eigenvecros as initialization
             if(init=="eigenvectors"):
                 eig_values, eig_vects = torch.linalg.eig(E_weigthed)
                 eig_values_real = eig_values.real
                 _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
                 U_norm = torch.index_select(eig_vects.real, dim=1, index=indices)         
-            else:
-                #  L for the laplacian, D for diagonal matrix
-                n, m = E_weigthed.shape
-                diags = E_weigthed.sum(axis=1).flatten()
-                D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
+                rows_norm = torch.norm(U_norm, dim=1, p=2)
+                U_norm = (U_norm.t() / rows_norm).t()
+                
+            # Spectral clustering algorithm for directed graphs ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
+            elif(init=="chung_normalized"):
+                # Sum along rows to get the diagonal elements
+                diags = torch.sum(E_weigthed, dim=1)
+                # Create a diagonal matrix D
+                D = torch.diag(diags)
+                # Compute Laplacian matrix L
                 L = D - E_weigthed
-                with sp.errstate(divide="ignore"):
-                    diags_inv = 1.0 /diags
-                diags_inv[np.isinf(diags_inv)] = 0
-                DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
-                
-                # Spectral clustering algorithms for directed graphs
-                if(init=="chung_normalized"): 
-                    # ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
-                    tem=((DH @ (L @ DH)) + (DH @ (np.transpose(L) @ DH)))/2
-                    _, eig_vect = sp.sparse.linalg.eigsh(tem,self.__dim, which='SA') # h for the symmetry, SA stands for Smallest (algebraic) eigenvalues
-                    X = eig_vect.real
-                    rows_norm = np.linalg.norm(X, axis=1, ord=2)
-                    U_norm =torch.tensor((X.T / rows_norm).T, dtype=torch.float)    
-                
+                # Avoid division by zero and handle infinity
+                with torch.no_grad():
+                    diags_inv = 1.0 / diags
+                    diags_inv[torch.isinf(diags_inv)] = 0
+                # Create a diagonal matrix DH
+                DH = torch.diag(diags_inv)              
+                tem = ((DH @ (L @ DH)) + (DH @ (L.t() @ DH))) / 2
+                _, eigenvects = torch.lobpcg(tem, k=self.__dim, largest=False)
+
+                rows_norm = torch.norm(eigenvects, dim=1, p=2)
+                U_norm = (eigenvects.t() / rows_norm).t()
+            else:
+                # Symmetrize the matrix
+                E_weigthed = (E_weigthed + E_weigthed.T)/2 
+                diags = torch.sum(E_weigthed, dim=1)
+                D = torch.diag(diags)
+                # Compute Laplacian matrix L
+                L = D - E_weigthed
+                # Avoid division by zero and handle infinity
+                with torch.no_grad():
+                    diags_inv = 1.0 / diags
+                    diags_inv[torch.isinf(diags_inv)] = 0
+                # Create a diagonal matrix DH
+                DH = torch.diag(diags_inv)              
+                                                   
                 # Spectral clustering for symmetric normalized laplacian
                 if(init=="normalized"):
                     # D^-(1/2) L D^-(1/2)
-                    E_weigthed = (E_weigthed + E_weigthed.T)/2 #symmetrize the matrix
-                    diags = E_weigthed.sum(axis=1).flatten()
-                    D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
-                    tem=DH @ (L @ DH)
-                    _, eig_vect = sp.sparse.linalg.eigsh(tem, self.__dim, which='SA') # h for the symmetry,SA for Smallest (algebraic) eigenvalues
-                    X = eig_vect.real
-                    rows_norm = np.linalg.norm(X, axis=1, ord=2)
-                    U_norm =torch.tensor((X.T / rows_norm).T, dtype=torch.float)
+                    tem = DH @ (L @ DH)
+                    _, eig_vects = torch.lobpcg(tem, k=self.__dim, largest=False)
+                    rows_norm = torch.norm(eig_vects, dim=1, p=2)
+                    U_norm = (eig_vects.t() / rows_norm).t()
                 
-                # Spectral clustering for left normalized laplacian
+                # Spectral clustering for symmetric left normalized laplacian
                 elif(init=="left_normalized"): 
                     # D^-1 L 
-                    E_weigthed = (E_weigthed + E_weigthed.T)/2
-                    diags = E_weigthed.sum(axis=1).flatten()
-                    D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
-                    n, m = E_weigthed.shape
-                    diags = E_weigthed.sum(axis=1).flatten()
-                    D = sp.sparse.spdiags(diags, [0], m, n, format="csr")
-                    L = D - E_weigthed
-                    with sp.errstate(divide="ignore"):
-                        diags_inv = 1.0 /diags
-                    diags_inv[np.isinf(diags_inv)] = 0
-                    DH = sp.sparse.spdiags(diags_inv, [0], m, n, format="csr")
                     tem = DH @ L
-                    _, eig_vect = sp.sparse.linalg.eigs(tem,self.__dim,which='SR') # SR for smallest real part
-                    U_norm = torch.tensor(eig_vect.real,dtype=torch.float)
+                    _, eig_vects = torch.lobpcg(tem, k=self.__dim, largest=False)
+                    rows_norm = torch.norm(eig_vects, dim=1, p=2)
+                    U_norm = (eig_vects.t() / rows_norm).t()
+                else:
+                    print(init, "is not a valid initialization method.")
             e = torch.nn.Parameter(U_norm, requires_grad=True)
         return e
         
