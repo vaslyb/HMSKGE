@@ -51,26 +51,26 @@ class RESCAL_SMKGE(torch.nn.Module):
 
     def __initialize_embeddings(self, init, init_path):
 
+
+        # To make it for torch
+
         # Initialization of the embeddings 
         if(init=="random"):
             e = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )   
         elif(self.__device == torch.device("cuda:0")):
-            e = torch.load(init_path+"/initialization.pt",map_location=self.__device)
+            e = torch.load(init_path + init + ".pt",map_location=self.__device)
             e = torch.nn.Parameter(self.__e, requires_grad=True)
         else:
             # Sum over the relations, cannot run with GPUs
-            E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num,self.__nodes_num])
-            E_weigthed = torch.sparse.sum(E, dim=1)
-            E_weigthed = sp.sparse.coo_matrix((E_weigthed.values(), (E_weigthed.indices()[0], E_weigthed.indices()[1])), shape=E_weigthed.shape)
-
+            E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num, self.__nodes_num])
+            E_weigthed = torch.sparse.sum(E, dim=1).to_dense()
             if(init=="eigenvectors"):
-                # X/|X|, X eigenvectors of E
-                _, eig_vect = sp.sparse.linalg.eigs(E_weigthed, self.__dim, which='LM') # LM stands for largest magnitude
-                X = eig_vect.real
-                rows_norm = np.linalg.norm(X, axis=1, ord=2) 
-                U_norm = torch.tensor((X.T / rows_norm).T)            
+                eig_values, eig_vects = torch.linalg.eig(E_weigthed)
+                eig_values_real = eig_values.real
+                _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
+                U_norm = torch.index_select(eig_vects.real, dim=1, index=indices)         
             else:
                 #  L for the laplacian, D for diagonal matrix
                 n, m = E_weigthed.shape

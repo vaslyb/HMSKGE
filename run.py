@@ -354,7 +354,7 @@ def process_cv(args):
     json_string = json.dumps(scores_search, indent=4)  
 
     with open(args.save_path+"results.json", "w") as json_file:
-        json_file.write(json_string)  
+        json_file.write(remap_keys(json_string))  
 
     json_string = json.dumps(scores, indent=4)  
 
@@ -571,6 +571,8 @@ def split_data_mst(args):
 
     return max_node, max_relation, edges_train, edges_test
 
+def remap_keys(mapping):
+    return [{'key':k, 'value': v} for k, v in mapping.items()]
 
 if __name__ == "__main__":
     args = parse_arguments()
