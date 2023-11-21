@@ -88,8 +88,6 @@ class RESCAL_SMKGE(torch.nn.Module):
                 eig_values_real = eig_values.real
                 _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
                 U_norm = torch.index_select(eig_vects.real, dim=1, index=indices) 
-                rows_norm = torch.norm(U_norm, dim=1, p=2)
-                U_norm = (U_norm.t() / rows_norm).t()
             else:
                 # Symmetrize the matrix
                 E_weigthed = (E_weigthed + E_weigthed.T)/2 
@@ -112,8 +110,6 @@ class RESCAL_SMKGE(torch.nn.Module):
                     eig_values_real = eig_values.real
                     _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
                     U_norm = torch.index_select(eig_vects.real, dim=1, index=indices) 
-                    rows_norm = torch.norm(U_norm, dim=1, p=2)
-                    U_norm = (U_norm.t() / rows_norm).t()
                 # Spectral clustering for symmetric left normalized laplacian
                 elif(init=="left_normalized"): 
                     # D^-1 L 
@@ -122,8 +118,6 @@ class RESCAL_SMKGE(torch.nn.Module):
                     eig_values_real = eig_values.real
                     _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
                     U_norm = torch.index_select(eig_vects.real, dim=1, index=indices) 
-                    rows_norm = torch.norm(U_norm, dim=1, p=2)
-                    U_norm = (U_norm.t() / rows_norm).t()
                 else:
                     print(init, "is not a valid initialization method.")
             e = torch.nn.Parameter(U_norm, requires_grad=True)
