@@ -250,59 +250,60 @@ def process_cv(args):
     for initialization in initializations:
         total_scores = dict()
         for dim in dims:
-            total_scores[dim] = 0
-            print("Initialization: ", initialization)
-            print("Dimension: ", dim)
-            
-            for num_fold in range(fold_num):
-                init_edge = torch.tensor([],dtype=torch.int) 
-                for i in range((fold_num-1)):
-                    init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
-                edges_train_fold = init_edge
-                edges_val_fold = splits[(num_fold + fold_num-1)%fold_num]
-                        
-                print("Fold: ", num_fold)
-
-                # Initialize the model
-                rescal = RESCAL_SMKGE(
-                    edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
-                    , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
-                    max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
-                    init_path = args.save_path, strategy = args.strategy
-                )
-
-                # Learn the embeddings
-                loss, _ = rescal.learn()
-
-                if(num_fold + 1 == fold_num):
-                    rescal.plot(loss,args.save_path)
-                    with open(args.save_path + "loss.pkl", 'wb') as file:
-                        pickle.dump(loss, file)
-                        
-                # Get the embeddings
-                embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
-
-                lp = LinkPrediction()
-
-                lp.read_graph(edges_train_fold, edges_val_fold)
+            if(dim <= max_node):
+                total_scores[dim] = 0
+                print("Initialization: ", initialization)
+                print("Dimension: ", dim)
                 
-                # Create test set
-                val_samples_fold, val_labels_fold, train_samples_fold, train_labels_fold = lp.prepare_dataset(_,1)
-                
-                scores = lp.predict(
-                    embedding_entity=embedding_entity,
-                    embedding_relation=embedding_relation,
-                    fold=1, test_samples=val_samples_fold, test_labels=val_labels_fold,
-                    train_samples=train_samples_fold, train_labels=train_labels_fold
-                    ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
-                    embedding_V = embedding_V
+                for num_fold in range(fold_num):
+                    init_edge = torch.tensor([],dtype=torch.int) 
+                    for i in range((fold_num-1)):
+                        init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
+                    edges_train_fold = init_edge
+                    edges_val_fold = splits[(num_fold + fold_num-1)%fold_num]
+                            
+                    print("Fold: ", num_fold)
+
+                    # Initialize the model
+                    rescal = RESCAL_SMKGE(
+                        edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+                        , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
+                        max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
+                        init_path = args.save_path, strategy = args.strategy
                     )
 
-                total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
+                    # Learn the embeddings
+                    loss, _ = rescal.learn()
 
-            total_scores[dim] = total_scores[dim]/fold_num
-            
-            scores_search[(initialization,dim)] = total_scores[dim]
+                    if(num_fold + 1 == fold_num):
+                        rescal.plot(loss,args.save_path)
+                        with open(args.save_path + "loss.pkl", 'wb') as file:
+                            pickle.dump(loss, file)
+                            
+                    # Get the embeddings
+                    embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+
+                    lp = LinkPrediction()
+
+                    lp.read_graph(edges_train_fold, edges_val_fold)
+                    
+                    # Create test set
+                    val_samples_fold, val_labels_fold, train_samples_fold, train_labels_fold = lp.prepare_dataset(_,1)
+                    
+                    scores = lp.predict(
+                        embedding_entity=embedding_entity,
+                        embedding_relation=embedding_relation,
+                        fold=1, test_samples=val_samples_fold, test_labels=val_labels_fold,
+                        train_samples=train_samples_fold, train_labels=train_labels_fold
+                        ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
+                        embedding_V = embedding_V
+                        )
+
+                    total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
+
+                total_scores[dim] = total_scores[dim]/fold_num
+                
+                scores_search[(initialization,dim)] = total_scores[dim]
         
     best_hyper = max(scores_search, key=scores_search.get)
     best_dim = best_hyper[1]

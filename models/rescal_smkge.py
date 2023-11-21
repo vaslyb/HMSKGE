@@ -57,19 +57,16 @@ class RESCAL_SMKGE(torch.nn.Module):
                 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )   
         else:
-            # Sum over the relations, cannot run with GPUs
+            # Sum over the relations
             E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num, self.__nodes_num])
             E_weigthed = torch.sparse.sum(E, dim=1).to_dense()
-            print( torch.any(E_weigthed < 0).item())
             
-            # Add larger eigenvecros as initialization
+            # Add larger eigenvectors as initialization
             if(init=="eigenvectors"):
                 eig_values, eig_vects = torch.linalg.eig(E_weigthed)
                 eig_values_real = eig_values.real
                 _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
-                U_norm = torch.index_select(eig_vects.real, dim=1, index=indices)         
-                rows_norm = torch.norm(U_norm, dim=1, p=2)
-                U_norm = (U_norm.t() / rows_norm).t()
+                U_norm = torch.index_select(eig_vects.real, dim=1, index=indices)  
                 
             # Spectral clustering algorithm for directed graphs ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
             elif(init=="chung_normalized"):
@@ -103,7 +100,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                     diags_inv[torch.isinf(diags_inv)] = 0
                 # Create a diagonal matrix DH
                 DH = torch.diag(diags_inv)              
-                                                   
+
                 # Spectral clustering for symmetric normalized laplacian
                 if(init=="normalized"):
                     # D^-(1/2) L D^-(1/2)
