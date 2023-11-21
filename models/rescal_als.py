@@ -2,6 +2,8 @@ import logging
 import time
 import torch
 
+# Should check for bugs
+
 class RESCAL_ALS():
     def __init__(self, X, rank, **kwargs):
 

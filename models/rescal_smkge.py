@@ -56,9 +56,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             e = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )   
-        elif(self.__device == torch.device("cuda:0")):
-            e = torch.load(init_path + init + ".pt",map_location=self.__device)
-            e = torch.nn.Parameter(self.__e, requires_grad=True)
         else:
             # Sum over the relations, cannot run with GPUs
             E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num, self.__nodes_num])
