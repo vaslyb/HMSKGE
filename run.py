@@ -274,11 +274,6 @@ def process_cv(args):
 
                     # Learn the embeddings
                     loss, _ = rescal.learn()
-
-                    if(num_fold + 1 == fold_num):
-                        rescal.plot(loss,args.save_path)
-                        with open(args.save_path + "loss.pkl", 'wb') as file:
-                            pickle.dump(loss, file)
                             
                     # Get the embeddings
                     embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
@@ -322,10 +317,9 @@ def process_cv(args):
     # Learn the embeddings
     loss, _ = rescal.learn()
 
-    if(num_fold + 1 == fold_num):
-        rescal.plot(loss,args.save_path)
-        with open(args.save_path + "loss.pkl", 'wb') as file:
-            pickle.dump(loss, file)
+    rescal.plot(loss, args.save_path)
+    with open(args.save_path + "loss.pkl", 'wb') as file:
+        pickle.dump(loss, file)
             
     # Get the embeddings
     embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
@@ -345,12 +339,11 @@ def process_cv(args):
         ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
         embedding_V = embedding_V
         )
-    scores['Dimensions'] = best_dim
-    scores['Initialization'] = best_init    
+    scores['Best Dimension'] = best_dim
+    scores['Best Initialization'] = best_init    
 
     if not os.path.exists(args.save_path):
         os.makedirs(args.save_path) 
-
 
     json_string = json.dumps(scores_search, indent=4)  
 

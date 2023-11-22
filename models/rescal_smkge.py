@@ -50,7 +50,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__loss = []
 
 
-    def __initialize_embeddings(self, init, init_path):
+    def __initialize_embeddings(self, init):
 
         # Initialization of the embeddings 
         if(init=="random"):
