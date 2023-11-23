@@ -461,7 +461,9 @@ def graph_to_list(args, dataset_path):
 
 
 def transform_data_to_list(edges_train, max_node, max_relation):
+    
     # Transform data to desirable format, list of sparse matrices
+    
     triplets_by_relation = {}
     for subject, relation, object in edges_train.T:
         if int(relation) not in triplets_by_relation:
@@ -491,7 +493,10 @@ def transform_data_to_list(edges_train, max_node, max_relation):
     return T
 
 def split_data_mst(args):
-
+    
+    # Train test split based on minimum spanning tree 
+    # in order the train graph to be connected
+    
     edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
