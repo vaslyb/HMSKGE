@@ -40,7 +40,9 @@ def parse_arguments():
     parser.add_argument(
         '--train_metric', type=int, default=True, required=False, help="Show ROC-AUC in training data"
     )
-
+    parser.add_argument(
+        '--split', type=int, default=False, required=False, help="If the dataset has certain split"
+    )
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
     # Training mode
@@ -132,12 +134,9 @@ def process_train(args):
     edges_train, _ = graph_to_list(args, dataset_path+"/train.edgelist")
     edges_test, _ = graph_to_list(args, dataset_path+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
-    edges = edges[torch.randperm(edges.size()[0])].T
-    edges_train = edges[:,:int(0.9*len(edges[0]))]
-    edges_test = edges[:,int(0.9*len(edges[0])):]
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
-    
+
     if(args.likelihood == "als"):
 
         # Transform data to desirable format, list of sparse matrices
@@ -239,7 +238,7 @@ def process_cv(args):
     steps_per_epoch = args.spe
     batch_size = args.batch_size
     lr = args.lr
-    max_node, max_relation, edges_train, edges_test = split_data_mst(args)
+    max_node, max_relation, edges_train, edges_test = split_data(args)
     
     fold_num = args.num_folds
     fold_size = int(len(edges_train[0])/fold_num)
@@ -360,6 +359,8 @@ def process_train_test(args):
     # We train the model on the whole training set 
     # and we test it on the whole test set the split 
     # is done based on Minimum Spanning Tree
+    # or if there is a certain split in the dataset
+    # we use it
     
     dim = args.dim
     epoch_num = args.epoch_num
@@ -367,7 +368,7 @@ def process_train_test(args):
     batch_size = args.batch_size
     lr = args.lr
 
-    max_node, max_relation, edges_train, edges_test = split_data_mst(args)
+    max_node, max_relation, edges_train, edges_test = split_data(args)
     if(args.likelihood == "als"):
 
         T = transform_data_to_list(edges_train, max_node, max_relation)
@@ -492,13 +493,16 @@ def transform_data_to_list(edges_train, max_node, max_relation):
             T.append(sparse_torch) 
     return T
 
-def split_data_mst(args):
+def split_data(args):
     
     # Train test split based on minimum spanning tree 
     # in order the train graph to be connected
+    # or if there is a certain split in the dataset
+    # we use it
     
     edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
     edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
+        
     edges = torch.cat((edges_train,edges_test),1).T
     
     shuffled_indices = torch.randperm(edges.size()[0], device = device)
@@ -507,66 +511,66 @@ def split_data_mst(args):
  
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
-
- 
-    if(args.mst == 1):
-        # Calculating the minimum spanning tree
-        edgelist = [[int(sublist[0]), int(sublist[2])] for sublist in edges.T]
-        G = nx.Graph()
-        G.add_edges_from(edgelist)
-        T = nx.minimum_spanning_tree(G)  
-        nodes1_select, nodes2_select, _ = zip(*T.edges(data=True))
+    if(not args.split):
     
-        # Stable edges
-        edges_solid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] in nodes1_select) and (lst[2] in nodes2_select)) or ((lst[0] in nodes2_select) and (lst[2] in nodes1_select)))]
-        edges_solid = torch.tensor(edges_solid_transposed,dtype = torch.int32).T
-    
-        # Edges used for folding
-        edges_fluid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] not in nodes1_select) or (lst[2] not in nodes2_select)) and ((lst[0] not in nodes2_select) or (lst[2] not in nodes1_select)))]
-        edges_fluid = torch.tensor(edges_fluid_transposed,dtype = torch.int32).T
+        if(args.mst == 1):
+            # Calculating the minimum spanning tree
+            edgelist = [[int(sublist[0]), int(sublist[2])] for sublist in edges.T]
+            G = nx.Graph()
+            G.add_edges_from(edgelist)
+            T = nx.minimum_spanning_tree(G)  
+            nodes1_select, nodes2_select, _ = zip(*T.edges(data=True))
         
-        # Calculate the number of folds
-        fold_num = max((int((10*len(edges_fluid[0]))/len(edges[0]))),1)
-        fold_size = int(len(edges_fluid[0])/fold_num)
-
-    else:      
-        fold_num = args.num_folds
-        fold_size = int(len(edges[0])/fold_num)
-
-    if(fold_num!=1):
-        # Split the data
-        splits = list()
-        if(args.mst ==1):
-            splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
-        else:
-            splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
-
-    if(fold_num!=1):
+            # Stable edges
+            edges_solid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] in nodes1_select) and (lst[2] in nodes2_select)) or ((lst[0] in nodes2_select) and (lst[2] in nodes1_select)))]
+            edges_solid = torch.tensor(edges_solid_transposed,dtype = torch.int32).T
         
-        splits = list()
-        if(args.mst ==1):
-            splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
-        else:
-            splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
+            # Edges used for folding
+            edges_fluid_transposed = [lst.tolist() for lst in edges_transposed if (((lst[0] not in nodes1_select) or (lst[2] not in nodes2_select)) and ((lst[0] not in nodes2_select) or (lst[2] not in nodes1_select)))]
+            edges_fluid = torch.tensor(edges_fluid_transposed,dtype = torch.int32).T
             
-        init_edge = torch.tensor([],dtype=torch.int) 
-        for i in range((fold_num-1)):
-            init_edge = torch.cat((init_edge,splits[(i)%fold_num]),dim=1)
-        if(args.mst ==1):
-            edges_train = torch.cat((edges_solid,init_edge),dim=1)
-        else:
-            edges_train = init_edge
+            # Calculate the number of folds
+            fold_num = max((int((10*len(edges_fluid[0]))/len(edges[0]))),1)
+            fold_size = int(len(edges_fluid[0])/fold_num)
+
+        else:      
+            fold_num = args.num_folds
+            fold_size = int(len(edges[0])/fold_num)
+
+        if(fold_num!=1):
+            # Split the data
+            splits = list()
+            if(args.mst ==1):
+                splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
+            else:
+                splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
+
+        if(fold_num!=1):
             
-        edges_test = splits[fold_num-1]
-        
-    elif((len(edges_fluid[0])*10)>(len(edges[0]))):
-        edges_train = edges_solid
-        edges_test = edges_fluid
-        
-    else:
-        train_size = int(0.9*len(edges[0]))
-        edges_train = edges[:,:train_size]
-        edges_test = edges[:,train_size:]
+            splits = list()
+            if(args.mst ==1):
+                splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
+            else:
+                splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
+                
+            init_edge = torch.tensor([],dtype=torch.int) 
+            for i in range((fold_num-1)):
+                init_edge = torch.cat((init_edge,splits[(i)%fold_num]),dim=1)
+            if(args.mst ==1):
+                edges_train = torch.cat((edges_solid,init_edge),dim=1)
+            else:
+                edges_train = init_edge
+                
+            edges_test = splits[fold_num-1]
+            
+        elif((len(edges_fluid[0])*10)>(len(edges[0]))):
+            edges_train = edges_solid
+            edges_test = edges_fluid
+            
+        else:
+            train_size = int(0.9*len(edges[0]))
+            edges_train = edges[:,:train_size]
+            edges_test = edges[:,train_size:]
 
     return max_node, max_relation, edges_train, edges_test
 
