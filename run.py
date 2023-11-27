@@ -41,7 +41,7 @@ def parse_arguments():
         '--train_metric', type=int, default=True, required=False, help="Show ROC-AUC in training data"
     )
     parser.add_argument(
-        '--split', type=int, default=False, required=False, help="If the dataset has certain split"
+        '--split', type=bool, default=False, required=False, help="If the dataset has certain split"
     )
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
@@ -229,7 +229,7 @@ def process_cv(args):
     # and then apply it to test set with the best dimension
 
     # Gridsearch for the best dimension
-    dims = [2,4,6,8,16,32,64,128]
+    dims = [128,64,32,16,8,4,2]
  
     # Gridsearch for the best initialization
     initializations = ["eigenvectors", "chung_normalized", "random", "normalized", "left_normalized"]
@@ -272,7 +272,7 @@ def process_cv(args):
                     )
 
                     # Learn the embeddings
-                    loss, _ = rescal.learn()
+                    _, _ = rescal.learn()
                             
                     # Get the embeddings
                     embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
@@ -293,6 +293,8 @@ def process_cv(args):
                         embedding_V = embedding_V
                         )
 
+                    del rescal, lp
+                    
                     total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
 
                 total_scores[dim] = total_scores[dim]/fold_num

@@ -197,19 +197,32 @@ class LinkPrediction(GraphBase):
                 beta = torch.load(beta)
                 gamma = torch.load(gamma)
                 
-        # Take the predictions from the model
-        test_preds = self.extract_scalar_from_embeddings(
-            edges=test_samples,
-            embedding_entity = embedding_entity,
-            embedding_relation = embedding_relation,
-            embedding_V = embedding_V,
-            embedding_Q = embedding_Q,
-            beta = beta,
-            gamma = gamma
-            )
-        if(train_samples!=None):
-            train_preds = self.extract_scalar_from_embeddings(
-                edges=train_samples,
+        # Take the predictions from the model add no grad
+        with torch.no_grad():
+            test_preds = self.extract_scalar_from_embeddings(
+                edges=test_samples,
+                embedding_entity = embedding_entity,
+                embedding_relation = embedding_relation,
+                embedding_V = embedding_V,
+                embedding_Q = embedding_Q,
+                beta = beta,
+                gamma = gamma
+                )
+        
+            if(train_samples!=None):
+                train_preds = self.extract_scalar_from_embeddings(
+                    edges=train_samples,
+                    embedding_entity = embedding_entity,
+                    embedding_relation = embedding_relation,
+                    embedding_V = embedding_V,
+                    embedding_Q = embedding_Q,
+                    beta = beta,
+                    gamma = gamma
+                    )
+        # Calculate the metrics of our model
+            mr,mrr,hits1,hits3,hits10 = self.metrics_rank(
+                test_samples, 
+                test_labels,
                 embedding_entity = embedding_entity,
                 embedding_relation = embedding_relation,
                 embedding_V = embedding_V,
@@ -218,26 +231,14 @@ class LinkPrediction(GraphBase):
                 gamma = gamma
                 )
 
-        # Calculate the metrics of our model
         scores = dict()
         if(train_samples!=None):
             train_roc = roc_auc_score(y_true=train_labels, y_score=train_preds)
             print("Train ROC-AUC result: ",train_roc)
             scores['Train ROC-AUC'] = train_roc
-            
         test_roc = roc_auc_score(y_true=test_labels, y_score=test_preds)
         precision, recall, _ = precision_recall_curve(y_true=test_labels, probas_pred=test_preds)
         auc_precision_recall = auc(recall, precision)
-        mr,mrr,hits1,hits3,hits10 = self.metrics_rank(
-            test_samples, 
-            test_labels,
-            embedding_entity = embedding_entity,
-            embedding_relation = embedding_relation,
-            embedding_V = embedding_V,
-            embedding_Q = embedding_Q,
-            beta = beta,
-            gamma = gamma
-            )
 
         print("ROC-AUC result: ",test_roc)
         print("PR-AUC result: ",auc_precision_recall)
