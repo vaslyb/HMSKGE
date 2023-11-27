@@ -4,7 +4,7 @@ import time
 import sys
 import os
 import plotly.graph_objects as go
-import gc
+
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
                  device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,
@@ -59,7 +59,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num, self.__nodes_num])
             E_weigthed = torch.sparse.sum(E, dim=1).to_dense()
             
-            # Add larger eigenvecros as initialization
+            # Add eigenvectors as initialization
             if(init=="eigenvectors"):
                 eig_values, eig_vects = torch.linalg.eig(E_weigthed)
                 eig_values_real = eig_values.real
@@ -118,6 +118,9 @@ class RESCAL_SMKGE(torch.nn.Module):
                 else:
                     print(init, "is not a valid initialization method.")
             e = torch.nn.Parameter(U_norm, requires_grad=True)
+            
+        if (self.__likelihood_type == "poisson"):
+            e = torch.mul(e, 0.1)
         return e
         
     # Bernoulli implementation
@@ -128,7 +131,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             e = self.__e if nodes is None else torch.index_select(self.__e, index=nodes, dim=0)   
             
             # eRe^T
-            eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num,self.__dim,self.__dim)),e.t().unsqueeze(0)).squeeze()
+            eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1), r.reshape(self.__relations_num, self.__dim, self.__dim)), e.t().unsqueeze(0)).squeeze()
             
             # Random effects
             if(self.__random_effect):
@@ -308,9 +311,9 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
                 gamma2 = torch.index_select(gamma, 0, samples[0])
                 gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1))) + gamma2 + beta2
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) - torch.matmul(z_t,q), p=2, dim=1))) + gamma2 + beta2
             else:
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1)))
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) - torch.matmul(z_t,q), p=2, dim=1)))
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum()   
 
             loss = (-first_term + second_term) / len(self.__weights_per_sample)
