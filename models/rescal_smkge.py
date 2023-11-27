@@ -27,7 +27,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )
         else:
-            self.__z = self.__initialize_embeddings(init, init_path)
+            self.__z = self.__initialize_embeddings(init)
             self.__V = torch.nn.Parameter(
                 2 * torch.rand(size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
