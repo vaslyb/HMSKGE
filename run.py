@@ -346,10 +346,10 @@ def process_cv(args):
     if not os.path.exists(args.save_path):
         os.makedirs(args.save_path) 
 
-    json_string = json.dumps(scores_search, indent=4)  
+    json_string = json.dumps(remap_keys(scores_search), indent=4)  
 
     with open(args.save_path+"results.json", "w") as json_file:
-        json_file.write(remap_keys(json_string))  
+        json_file.write(json_string)  
 
     json_string = json.dumps(scores, indent=4)  
 

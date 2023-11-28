@@ -249,7 +249,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 second_term = (torch.exp(torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()          
 
             # Loss = - A*eRe^T + exp(eRe^T) 
-            loss = (-first_term + second_term) / len(weights)
+            loss = (-first_term + second_term) / len(self.__weights_per_sample)
         
         return loss
 
