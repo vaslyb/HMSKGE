@@ -116,9 +116,9 @@ class LinkPrediction(GraphBase):
             if(beta!=None):
                 beta1 = torch.index_select(beta, 0, torch.tensor(sample[0])).repeat(size,1)
                 beta1 = beta1.gather(1, relation).squeeze()
-                gamma1 = gamma.float()
+                gamma1 = gamma.to(torch.float64)
                 gamma1 = gamma1.gather(1, relation).squeeze()
-                beta2 = beta.float()
+                beta2 = beta.to(torch.float64)
                 beta2 = beta2.gather(1, relation).squeeze()
                 gamma2 = torch.index_select(gamma, 0, torch.tensor(sample[2])).repeat(size,1)
                 gamma2 = gamma2.gather(1, relation).squeeze()
@@ -127,14 +127,14 @@ class LinkPrediction(GraphBase):
                 # Calculate the values for (i,k,*)             
                 e = embedding_entity[sample[0]].repeat(size,1)
                 r = embedding_relation[:,sample[1],:].unsqueeze(0).repeat(size,1,1)
-                e_t = embedding_entity.float()
+                e_t = embedding_entity.to(torch.float64)
                 if(beta!=None):
                     val1 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
                 else:
                     val1 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze()
                           
                 # Calculate the values for (*,k,j)
-                e = embedding_entity.float()
+                e = embedding_entity.to(torch.float64)
                 e_t = embedding_entity[sample[2]].repeat(size,1)
     
                 if(beta!=None):
@@ -146,7 +146,7 @@ class LinkPrediction(GraphBase):
                 z = embedding_entity[sample[0]].repeat(size,1)
                 q = embedding_Q[:,:,sample[1]].unsqueeze(0).repeat(size,1,1)
                 v = embedding_Q[:,:,sample[1]].unsqueeze(0).repeat(size,1,1)
-                z_t = embedding_entity.float()
+                z_t = embedding_entity.to(torch.float64)
 
                 if(beta!=None):
                     val1 = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma1 + beta1
@@ -154,7 +154,7 @@ class LinkPrediction(GraphBase):
                     val1 = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2))
                 
                 # Calculate the values for (*,k,j)
-                z = embedding_entity.float()
+                z = embedding_entity.to(torch.float64)
                 z_t = embedding_entity[sample[2]].repeat(size,1)
 
                 if(beta!=None):

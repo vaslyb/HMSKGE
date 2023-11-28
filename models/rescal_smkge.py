@@ -24,21 +24,21 @@ class RESCAL_SMKGE(torch.nn.Module):
         if(self.__likelihood_type=="bernoulli" or self.__likelihood_type=="poisson"):
             self.__e = self.__initialize_embeddings(init)
             self.__R = torch.nn.Parameter(
-                2 * torch.rand(dtype=torch.float,size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
+                2 * torch.rand(dtype=torch.float64, size=(self.__dim, self.__relations_num, self.__dim), device=self.__device) - 1, requires_grad=True
             )
         else:
             self.__z = self.__initialize_embeddings(init)
             self.__V = torch.nn.Parameter(
-                2 * torch.rand(size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
+                2 * torch.rand(dtype=torch.float64, size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
             self.__Q = torch.nn.Parameter(
-                2 * torch.rand(size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
+                2 * torch.rand(dtype=torch.float64, size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
         self.__beta = None if self.__random_effect is False else torch.nn.Parameter(
-                2 * torch.rand(size=(self.__nodes_num, self.__relations_num), device=self.__device) - 1, requires_grad=True
+                2 * torch.rand(dtype=torch.float64, size=(self.__nodes_num, self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
         self.__gamma = None if self.__random_effect is False else torch.nn.Parameter(
-                2 * torch.rand(size=(self.__nodes_num,self.__relations_num), device=self.__device) - 1, requires_grad=True
+                2 * torch.rand(dtype=torch.float64, size=(self.__nodes_num,self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
         self.__epoch_num = epoch_num
         self.__steps_per_epoch = spe
@@ -51,10 +51,10 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         # Initialization of the embeddings 
         if(init=="random"):
-            U_norm = 2 * torch.rand(size=(self.__nodes_num, self.__dim), device=self.__device) - 1
+            U_norm = 2 * torch.rand(dtype=torch.float64, size=(self.__nodes_num, self.__dim), device=self.__device) - 1
         else:
             # Sum over the relations, cannot run with GPUs
-            E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num, self.__nodes_num])
+            E = torch.sparse_coo_tensor(self.__edges, self.__weights, [self.__nodes_num, self.__relations_num, self.__nodes_num], dtype=torch.float64)
             E_weigthed = torch.sparse.sum(E, dim=1).to_dense()
             
             # Add larger eigenvecros as initialization
@@ -250,7 +250,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             # Loss = - A*eRe^T + exp(eRe^T) 
             loss = (-first_term + second_term) / len(self.__weights_per_sample)
-        
+            print(loss.dtype)
         return loss
 
     # Implementation of latent distance model with poisson assumption 
