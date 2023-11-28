@@ -250,7 +250,6 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             # Loss = - A*eRe^T + exp(eRe^T) 
             loss = (-first_term + second_term) / len(self.__weights_per_sample)
-            print(loss.dtype)
         return loss
 
     # Implementation of latent distance model with poisson assumption 
