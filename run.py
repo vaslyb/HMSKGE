@@ -249,7 +249,7 @@ def process_cv(args):
     for initialization in initializations:
         total_scores = dict()
         for dim in dims:
-            if(dim <= max_node):
+            if(dim <= max_node): # We cannot have more dimensions than nodes because of the initialization techniques
                 total_scores[dim] = 0
                 print("Initialization: ", initialization)
                 print("Dimension: ", dim)

@@ -80,9 +80,9 @@ class LinkPrediction(GraphBase):
             r = torch.index_select(embedding_relation, 1, edges[1])
             
             if(beta!=None):
-                features = (torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
+                features = (torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
             else:
-                features = torch.bmm(torch.bmm(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze().tolist()
+                features = torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze().tolist()
 
         else:
             z = torch.index_select(embedding_entity, 0, edges[0])
@@ -129,18 +129,18 @@ class LinkPrediction(GraphBase):
                 r = embedding_relation[:,sample[1],:].unsqueeze(0).repeat(size,1,1)
                 e_t = embedding_entity.to(torch.float64)
                 if(beta!=None):
-                    val1 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
+                    val1 = torch.matmul(torch.matmul(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
                 else:
-                    val1 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze()
+                    val1 = torch.matmul(torch.matmul(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze()
                           
                 # Calculate the values for (*,k,j)
                 e = embedding_entity.to(torch.float64)
                 e_t = embedding_entity[sample[2]].repeat(size,1)
     
                 if(beta!=None):
-                    val2 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze() + gamma2 + beta2
+                    val2 = torch.matmul(torch.matmul(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze() + gamma2 + beta2
                 else:
-                    val2 = torch.bmm(torch.bmm(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze()
+                    val2 = torch.matmul(torch.matmul(e.unsqueeze(1),r),e_t.unsqueeze(2)).squeeze()
             else:
                 # Calculate the values for (i,k,*)             
                 z = embedding_entity[sample[0]].repeat(size,1)
