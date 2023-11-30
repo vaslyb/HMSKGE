@@ -163,7 +163,7 @@ def process_train(args):
         )
 
         # Learn the embeddings
-        loss, _ = rescal.learn()
+        loss, _ = rescal.learn()    
         # Plot the loss
         rescal.plot(loss, save_path)
         # Save the loss
@@ -273,6 +273,11 @@ def process_cv(args):
 
                     # Learn the embeddings
                     _, _ = rescal.learn()
+ 
+                    # Check if loss is nan/inf
+                    if(loss==-1):
+                        fold_num -= 1
+                        continue  
                             
                     # Get the embeddings
                     embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()

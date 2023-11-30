@@ -326,7 +326,12 @@ class RESCAL_SMKGE(torch.nn.Module):
             self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.count_weigths()
 
         for epoch in range(self.__epoch_num):
-            loss.append(float(self.__train_one_epoch(current_epoch=epoch)))
+            epoch_loss = float(self.__train_one_epoch(current_epoch=epoch))
+            loss.append(epoch_loss)
+
+            if not math.isfinite(epoch_loss):
+                loss, self.__loss = -1, -1
+                break
 
         return loss, self.__loss
 
@@ -370,7 +375,6 @@ class RESCAL_SMKGE(torch.nn.Module):
                      
         if not math.isfinite(epoch_loss):
             print(f"Epoch loss is {epoch_loss}, stopping training")
-            sys.exit(1)
 
         if (current_epoch % 10 == 0 or current_epoch == self.__epoch_num - 1):
             print(f"| Epoch = {current_epoch} | Loss/train: {epoch_loss} | Epoch Elapsed time: {time.time() - init_time}")
