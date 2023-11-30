@@ -241,7 +241,7 @@ def process_cv(args):
     lr = args.lr
     max_node, max_relation, edges_train, edges_test = split_data(args)
     
-    fold_size = int(len(edges_train[0])/fold_num)
+    fold_size = int(len(edges_train[0])/args.num_folds)
     splits = list()
     splits = list(map(lambda x: x.to(device),torch.split(edges_train, fold_size, dim=1)))
 
