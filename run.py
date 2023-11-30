@@ -230,7 +230,7 @@ def process_cv(args):
     # and then apply it to test set with the best dimension
 
     # Gridsearch for the best dimension
-    dims = [1,2,3,8,16,32,64,128]
+    dims = [1,2,3,4,8,16,32,64,128]
  
     # Gridsearch for the best initialization
     initializations = ["eigenvectors", "chung_normalized", "random", "normalized", "left_normalized"]
