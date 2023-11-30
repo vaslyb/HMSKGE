@@ -6,6 +6,7 @@ from link_prediction.link_prediction import *
 import json
 import pickle
 import networkx as nx
+import gc
 
 # Global control for device
 CUDA = True
@@ -229,7 +230,7 @@ def process_cv(args):
     # and then apply it to test set with the best dimension
 
     # Gridsearch for the best dimension
-    dims = [128,64,32,16,8,4,2]
+    dims = [1,2,3,8,16,32,64,128]
  
     # Gridsearch for the best initialization
     initializations = ["eigenvectors", "chung_normalized", "random", "normalized", "left_normalized"]
@@ -272,8 +273,8 @@ def process_cv(args):
                     )
 
                     # Learn the embeddings
-                    _, _ = rescal.learn()
- 
+                    loss, _ = rescal.learn()
+
                     # Check if loss is nan/inf
                     if(loss==-1):
                         fold_num -= 1
@@ -299,6 +300,8 @@ def process_cv(args):
                         )
 
                     del rescal, lp
+                    torch.cuda.empty_cache()
+                    gc.collect()
                     
                     total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
 
