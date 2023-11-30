@@ -300,6 +300,9 @@ def process_cv(args):
                             embedding_V = embedding_V
                             )
 
+                        for p in rescal.parameters():
+                            if p.grad is not None:
+                                del p.grad 
                         del rescal, lp
                         torch.cuda.empty_cache()
                         gc.collect()
@@ -309,8 +312,16 @@ def process_cv(args):
                     total_scores[dim] = total_scores[dim]/fold_num if fold_num!=0 else 0
                     
                     scores_search[(initialization,dim)] = total_scores[dim]
-            except MemoryError:
-                print("Need more GPU memory for dimension: ", dim)
+            except RuntimeError as e:
+                if 'out of memory' in str(e):
+                    print('Need more GPU memory')
+                    for p in rescal.parameters():
+                        if p.grad is not None:
+                            del p.grad  
+                    torch.cuda.empty_cache()
+                    continue
+                else:
+                    raise e  
         
     best_hyper = max(scores_search, key=scores_search.get)
     best_dim = best_hyper[1]

@@ -163,7 +163,10 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() 
             log_eta = torch.nn.Softplus()(eta)
-            first_term = eta.sum() - log_eta.sum()    
+            first_term = eta.sum() - log_eta.sum()  
+              
+            # Empty the memory
+            del eta,e,e_t,r,beta1,gamma1
             
             # Calculate the second term for non-links
             samples = self.sample_case_control() 
@@ -182,6 +185,8 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             loss = (-first_term + second_term) / (len(self.__weights_per_sample))
             
+            # Empty the memory
+            del e,e_t,r,beta2,gamma2,second_term,first_term
         return loss
 
     # Poisson Implementation   
@@ -227,8 +232,10 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()
 
-            exp_eta = torch.exp(eta)
-            first_term = eta.sum() - exp_eta.sum()
+            first_term = (eta.sum() - torch.exp(eta).sum()).item()
+            
+            # Empty the memory
+            del eta,e,e_t,r,beta1,gamma1
             
             # Calculate the second term for non-links
             samples = self.sample_case_control() # randomly sample 
@@ -243,13 +250,14 @@ class RESCAL_SMKGE(torch.nn.Module):
                 second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()+ gamma2 + beta2) * self.__weights_per_sample ).sum()   
             else:
                 second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()          
-
             # Loss = - A*eRe^T + exp(eRe^T) 
-            loss = (-first_term + second_term) / len(self.__weights_per_sample)
+            loss = ((-first_term + second_term) / len(self.__weights_per_sample)).item()
+            
+            # Empty the memory
+            del e,e_t,r,beta2,gamma2,second_term,first_term 
         return loss
 
     # Implementation of latent distance model with poisson assumption 
-
     def get_neg_likelihood_ldm(self, edges, weights, nodes=None):
         if(self.__random_effect):
             beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
@@ -275,7 +283,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             exp_eta = torch.exp(eta)             
             second_term = exp_eta.sum()  
             
-            loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
+            loss = ((-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)).item()
 
         elif(self.__strategy=="case_control"):
             # Calculate the first term for links 
@@ -293,8 +301,9 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1)))
                 
-            exp_eta = torch.exp(eta)
-            first_term = eta.sum() - exp_eta.sum()
+            first_term = eta.sum() - torch.exp(eta).sum()
+            
+            del eta,z,z_t,q,v,beta1,gamma1
             
             # Calculate the second term for non-links
             samples = self.sample_case_control() 
@@ -311,8 +320,10 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1)))
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum()   
-
-            loss = (-first_term + second_term) / len(self.__weights_per_sample)
+         
+            loss = ((-first_term + second_term) / len(self.__weights_per_sample)).item()
+            # Empty the memory
+            del eta,z,z_t,q,v,beta2,gamma2,second_term,first_term
             
         return loss
         
