@@ -306,7 +306,7 @@ def process_cv(args):
                         
                         total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
 
-                    total_scores[dim] = total_scores[dim]/fold_num
+                    total_scores[dim] = total_scores[dim]/fold_num if fold_num!=0 else 0
                     
                     scores_search[(initialization,dim)] = total_scores[dim]
             except MemoryError:
