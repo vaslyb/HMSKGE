@@ -1,7 +1,6 @@
 import torch
 import math
 import time
-import sys
 import os
 import plotly.graph_objects as go
 
@@ -114,8 +113,6 @@ class RESCAL_SMKGE(torch.nn.Module):
                     U_norm = torch.index_select(eig_vects.real, dim=1, index=indices) 
                 else:
                     print(init, "is not a valid initialization method.")
-        if(self.__likelihood_type=="poisson"):
-            U_norm = torch.mul(U_norm, 0.1)
         e = torch.nn.Parameter(U_norm, requires_grad=True)
         return e
         

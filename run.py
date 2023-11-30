@@ -241,7 +241,6 @@ def process_cv(args):
     lr = args.lr
     max_node, max_relation, edges_train, edges_test = split_data(args)
     
-    fold_num = args.num_folds
     fold_size = int(len(edges_train[0])/fold_num)
     splits = list()
     splits = list(map(lambda x: x.to(device),torch.split(edges_train, fold_size, dim=1)))
@@ -251,16 +250,17 @@ def process_cv(args):
         total_scores = dict()
         for dim in dims:
             if(dim <= max_node): # We cannot have more dimensions than nodes because of the initialization techniques
+                fold_num = args.num_folds
                 total_scores[dim] = 0
                 print("Initialization: ", initialization)
                 print("Dimension: ", dim)
                 
-                for num_fold in range(fold_num):
+                for num_fold in range(args.num_folds):
                     init_edge = torch.tensor([],dtype=torch.int) 
-                    for i in range((fold_num-1)):
-                        init_edge = torch.cat((init_edge,splits[(i+num_fold)%fold_num]),dim=1)
+                    for i in range((args.num_folds-1)):
+                        init_edge = torch.cat((init_edge,splits[(i+num_fold)%args.num_folds]),dim=1)
                     edges_train_fold = init_edge
-                    edges_val_fold = splits[(num_fold + fold_num-1)%fold_num]
+                    edges_val_fold = splits[(num_fold + args.num_folds-1)%args.num_folds]
                             
                     print("Fold: ", num_fold)
 
