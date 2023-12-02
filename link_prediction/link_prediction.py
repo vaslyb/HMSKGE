@@ -197,7 +197,7 @@ class LinkPrediction(GraphBase):
                 beta = torch.load(beta)
                 gamma = torch.load(gamma)
                 
-        # Take the predictions from the model add no grad
+        # Take the predictions from the model 
         with torch.no_grad():
             test_preds = self.extract_scalar_from_embeddings(
                 edges=test_samples,
@@ -219,7 +219,7 @@ class LinkPrediction(GraphBase):
                     beta = beta,
                     gamma = gamma
                     )
-        # Calculate the metrics of our model
+            # Calculate the metrics of our model
             mr,mrr,hits1,hits3,hits10 = self.metrics_rank(
                 test_samples, 
                 test_labels,

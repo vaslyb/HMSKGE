@@ -126,7 +126,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             
             # eRe^T
             eta = torch.matmul(torch.matmul(e.unsqueeze(1).unsqueeze(1),r.reshape(self.__relations_num, self.__dim, self.__dim)), e.t().unsqueeze(0)).squeeze()
-            
             # Random effects
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
@@ -146,7 +145,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             second_term = log_eta.sum()
             
             # Loss = - (A*h - log(1 + exp(h)))
-            loss = (-first_term + second_term) / ((self.__batch_size**2) * self.__relations_num)
+            loss = (-(a*eta).sum()  + torch.nn.Softplus()(eta).sum()  ) / ((self.__batch_size**2) * self.__relations_num)
         elif(self.__strategy=="case_control"):
             
             # Calculate the first term for links
@@ -155,18 +154,17 @@ class RESCAL_SMKGE(torch.nn.Module):
             r = torch.index_select(self.__R, 1, edges[1])
 
             if(self.__random_effect):
-                beta1 = torch.index_select(self.__beta, 0, edges[0])
-                beta1 = beta1.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                gamma1 = torch.index_select(self.__gamma, 0, edges[0])
-                gamma1 = gamma1.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
+                beta = torch.index_select(self.__beta, 0, edges[0])
+                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                gamma = torch.index_select(self.__gamma, 0, edges[0])
+                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() 
+            
+            # log(1+exp(eRe^T))) with constraint 20
             log_eta = torch.nn.Softplus()(eta)
             first_term = eta.sum() - log_eta.sum()  
-              
-            # Empty the memory
-            del eta,e,e_t,r,beta1,gamma1
             
             # Calculate the second term for non-links
             samples = self.sample_case_control() 
@@ -175,18 +173,17 @@ class RESCAL_SMKGE(torch.nn.Module):
             r = torch.index_select(self.__R, 1, samples[1]) 
 
             if(self.__random_effect):
-                beta2 = torch.index_select(self.__beta, 0, samples[0])
-                beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                gamma2 = torch.index_select(self.__gamma, 0, samples[0])
-                gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma2 + beta2) * self.__weights_per_sample).sum()   
+                beta = torch.index_select(self.__beta, 0, samples[0])
+                beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                gamma = torch.index_select(self.__gamma, 0, samples[0])
+                gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta) * self.__weights_per_sample).sum()   
+
             else:
                 second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()           
 
-            loss = (-first_term + second_term) / (len(self.__weights_per_sample))
+            loss = (- first_term  + second_term) / (len(self.__weights_per_sample))
             
-            # Empty the memory
-            del e,e_t,r,beta2,gamma2,second_term,first_term
         return loss
 
     # Poisson Implementation   
@@ -224,18 +221,18 @@ class RESCAL_SMKGE(torch.nn.Module):
             e_t = torch.index_select(self.__e, 0, edges[2])
             r = torch.index_select(self.__R, 1, edges[1])
             if(self.__random_effect):
-                beta1 = torch.index_select(self.__beta, 0, edges[0])
-                beta1 = beta1.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                gamma1 = torch.index_select(self.__gamma, 0, edges[0])
-                gamma1 = gamma1.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
+                beta = torch.index_select(self.__beta, 0, edges[0])
+                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                gamma = torch.index_select(self.__gamma, 0, edges[0])
+                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()
-
-            first_term = (eta.sum() - torch.exp(eta).sum()).item()
             
-            # Empty the memory
-            del eta,e,e_t,r,beta1,gamma1
+            # exp(eRe^T)
+            exp_eta = torch.exp(eta)
+            
+            first_term = eta.sum() - exp_eta.sum()
             
             # Calculate the second term for non-links
             samples = self.sample_case_control() # randomly sample 
@@ -243,18 +240,17 @@ class RESCAL_SMKGE(torch.nn.Module):
             e_t = torch.index_select(self.__e, 0, samples[2])
             r = torch.index_select(self.__R, 1, samples[1])   
             if(self.__random_effect):
-                beta2 = torch.index_select(self.__beta, 0, samples[0])
-                beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                gamma2 = torch.index_select(self.__gamma, 0, samples[0])
-                gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()+ gamma2 + beta2) * self.__weights_per_sample ).sum()   
+                beta = torch.index_select(self.__beta, 0, samples[0])
+                beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                gamma = torch.index_select(self.__gamma, 0, samples[0])
+                gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()+ gamma + beta) * self.__weights_per_sample ).sum()   
             else:
                 second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()          
-            # Loss = - A*eRe^T + exp(eRe^T) 
-            loss = ((-first_term + second_term) / len(self.__weights_per_sample)).item()
             
-            # Empty the memory
-            del e,e_t,r,beta2,gamma2,second_term,first_term 
+            # Loss = - A*eRe^T + exp(eRe^T) 
+            loss = (-first_term + second_term) / len(self.__weights_per_sample)
+            
         return loss
 
     # Implementation of latent distance model with poisson assumption 
@@ -265,8 +261,8 @@ class RESCAL_SMKGE(torch.nn.Module):
         
         if(self.__strategy=="batching"):
             z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
-            zv = torch.matmul(z, self.__V)
-            zq = torch.matmul(z, self.__Q)
+            zv = torch.matmul(self.__V.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1)
+            zq = torch.matmul(self.__Q.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1)
             eta = - (1/2) * (torch.square(torch.norm((zv[:, :, None, :] - zq[:,None,:,:]), p=2, dim=0))).permute(1,2,0) #torch.nn.PairwiseDistance(p=2)(zv, zq).permute(1,2,0)
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
@@ -274,16 +270,14 @@ class RESCAL_SMKGE(torch.nn.Module):
                 gamma = gamma.view(1, gamma.shape[1],gamma.shape[0])
                 beta = beta.view(beta.shape[0], beta.shape[1], 1)    
                 eta = eta + gamma + beta 
-             
             # A * eRe^T
             a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
             first_term = (a*eta).sum() 
             
             # exp(eRe^T)
-            exp_eta = torch.exp(eta)             
-            second_term = exp_eta.sum()  
+            second_term = torch.exp(eta).sum()  
             
-            loss = ((-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)).item()
+            loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
 
         elif(self.__strategy=="case_control"):
             # Calculate the first term for links 
@@ -293,18 +287,19 @@ class RESCAL_SMKGE(torch.nn.Module):
             v = torch.index_select(self.__V, 2, edges[1])
 
             if(self.__random_effect):
-                beta1 = torch.index_select(beta, 0, edges[0])
-                beta1 = beta1.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                gamma1 = torch.index_select(gamma, 0, edges[0])
-                gamma1 = gamma1.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1))) + gamma1 + beta1 
+                beta = torch.index_select(beta, 0, edges[0])
+                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                gamma = torch.index_select(gamma, 0, edges[0])
+                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1)))) + gamma + beta 
             else:
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1)))
-                
-            first_term = eta.sum() - torch.exp(eta).sum()
-            
-            del eta,z,z_t,q,v,beta1,gamma1
-            
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1))))
+ 
+            # exp(-1/2*||vz-qz_t||^2)
+            exp_eta = torch.exp(eta)
+ 
+            first_term = eta.sum() - exp_eta.sum()
+                        
             # Calculate the second term for non-links
             samples = self.sample_case_control() 
             z = torch.index_select(self.__z, 0, samples[0])
@@ -312,18 +307,17 @@ class RESCAL_SMKGE(torch.nn.Module):
             q = torch.index_select(self.__Q, 2, samples[1])
             v = torch.index_select(self.__V, 2, samples[1])
             if(self.__random_effect):
-                beta2 = torch.index_select(beta, 0, samples[0])
-                beta2 = beta2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                gamma2 = torch.index_select(gamma, 0, samples[0])
-                gamma2 = gamma2.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1))) + gamma2 + beta2
+                beta = torch.index_select(beta, 0, samples[0])
+                beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                gamma = torch.index_select(gamma, 0, samples[0])
+                gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1)))) + gamma + beta
             else:
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2, dim=1)))
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1))))
+            
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum()   
          
-            loss = ((-first_term + second_term) / len(self.__weights_per_sample)).item()
-            # Empty the memory
-            del eta,z,z_t,q,v,beta2,gamma2,second_term,first_term
+            loss = (-first_term + second_term) / len(self.__weights_per_sample)
             
         return loss
         
@@ -337,7 +331,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             epoch_loss = float(self.__train_one_epoch(current_epoch=epoch))
             loss.append(epoch_loss)
 
-            if not math.isfinite(epoch_loss):
+            if not math.isfinite(epoch_loss): # if poisson goes to infinity
                 loss, self.__loss = -1, -1
                 break
 
@@ -351,7 +345,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             total_batch_loss = 0
             for _ in range(self.__steps_per_epoch):
                 batch_loss = self.__train_one_batch()
-
                 self.__loss[-1].append(batch_loss.item())
 
                 total_batch_loss += batch_loss.item()
