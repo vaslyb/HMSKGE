@@ -255,10 +255,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
     # Implementation of latent distance model with poisson assumption 
     def get_neg_likelihood_ldm(self, edges, weights, nodes=None):
-        if(self.__random_effect):
-            beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
-            gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-        
+  
         if(self.__strategy=="batching"):
             z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
             zv = torch.matmul(self.__V.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1)
@@ -287,9 +284,9 @@ class RESCAL_SMKGE(torch.nn.Module):
             v = torch.index_select(self.__V, 2, edges[1])
 
             if(self.__random_effect):
-                beta = torch.index_select(beta, 0, edges[0])
+                beta = torch.index_select(self.__beta, 0, edges[0])
                 beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                gamma = torch.index_select(gamma, 0, edges[0])
+                gamma = torch.index_select(self.__gamma, 0, edges[0])
                 gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1)))) + gamma + beta 
             else:
@@ -307,9 +304,9 @@ class RESCAL_SMKGE(torch.nn.Module):
             q = torch.index_select(self.__Q, 2, samples[1])
             v = torch.index_select(self.__V, 2, samples[1])
             if(self.__random_effect):
-                beta = torch.index_select(beta, 0, samples[0])
+                beta = torch.index_select(self.__beta, 0, samples[0])
                 beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                gamma = torch.index_select(gamma, 0, samples[0])
+                gamma = torch.index_select(self.__gamma, 0, samples[0])
                 gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1)))) + gamma + beta
             else:
