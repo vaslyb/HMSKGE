@@ -290,6 +290,13 @@ def process_cv(args):
                         
                         # Create test set
                         val_samples_fold, val_labels_fold, train_samples_fold, train_labels_fold = lp.prepare_dataset(_,1)
+
+                        for p in rescal.parameters():
+                            if p.grad is not None:
+                                del p.grad 
+                        del rescal
+                        torch.cuda.empty_cache()
+                        gc.collect()
                         
                         scores = lp.predict(
                             embedding_entity=embedding_entity,
@@ -299,7 +306,10 @@ def process_cv(args):
                             ,beta = beta, gamma = gamma, embedding_Q = embedding_Q,
                             embedding_V = embedding_V
                             )
+                        
+                        total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
 
+                        # Empty the cache manually
                         for p in rescal.parameters():
                             if p.grad is not None:
                                 del p.grad 
@@ -307,21 +317,24 @@ def process_cv(args):
                         torch.cuda.empty_cache()
                         gc.collect()
                         
-                        total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
-
                     total_scores[dim] = total_scores[dim]/fold_num if fold_num!=0 else 0
                     
                     scores_search[(initialization,dim)] = total_scores[dim]
+                    
             except RuntimeError as e:
                 if 'out of memory' in str(e):
-                    print('Need more GPU memory')
-                    for p in rescal.parameters():
-                        if p.grad is not None:
-                            del p.grad  
-                    torch.cuda.empty_cache()
+                    print(str(e))
+                    # Emtpty the cache
+                    if(rescal!='None'):
+                        for p in rescal.parameters():
+                            if p.grad is not None:
+                                del p.grad  
+                        del rescal
+                        torch.cuda.empty_cache()   
+                        gc.collect() 
                     continue
                 else:
-                    raise e  
+                    raise e
         
     best_hyper = max(scores_search, key=scores_search.get)
     best_dim = best_hyper[1]
