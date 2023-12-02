@@ -290,13 +290,6 @@ def process_cv(args):
                         
                         # Create test set
                         val_samples_fold, val_labels_fold, train_samples_fold, train_labels_fold = lp.prepare_dataset(_,1)
-
-                        for p in rescal.parameters():
-                            if p.grad is not None:
-                                del p.grad 
-                        del rescal
-                        torch.cuda.empty_cache()
-                        gc.collect()
                         
                         scores = lp.predict(
                             embedding_entity=embedding_entity,
