@@ -145,7 +145,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             second_term = log_eta.sum()
             
             # Loss = - (A*h - log(1 + exp(h)))
-            loss = (-(a*eta).sum()  + torch.nn.Softplus()(eta).sum()  ) / ((self.__batch_size**2) * self.__relations_num)
+            loss = (-first_term  + second_term) / ((self.__batch_size**2) * self.__relations_num)
+            
         elif(self.__strategy=="case_control"):
             
             # Calculate the first term for links
@@ -205,6 +206,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta = beta.view(beta.shape[0], beta.shape[1], 1)
                 gamma = gamma.view(1, gamma.shape[1], gamma.shape[0])
                 eta = eta + beta + gamma
+                
             # A * eRe^T
             first_term = (a*eta).sum()
             
@@ -227,6 +229,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()
+           
             # exp(eRe^T)
             exp_eta = torch.exp(eta)
             
@@ -276,7 +279,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
 
         elif(self.__strategy=="case_control"):
-            # Calculate the first term for links 
+            
+            # Calculate the full term for links 
             z = torch.index_select(self.__z, 0, edges[0])
             z_t = torch.index_select(self.__z, 0, edges[2])
             q = torch.index_select(self.__Q, 2, edges[1])
