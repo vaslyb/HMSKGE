@@ -91,9 +91,9 @@ class LinkPrediction(GraphBase):
             v = torch.index_select(embedding_V, 2, edges[1])
             
             if(beta!=None):
-                features = (-(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)) + gamma + beta).tolist()
+                features = (-(1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1)))) + gamma + beta).tolist()
             else:
-                features = -(1/2)*(torch.norm(torch.matmul(z,v) -torch.matmul(z_t,q), p=2)).tolist()
+                features = (-(1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1))))).tolist()
 
         return features
 
