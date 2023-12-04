@@ -291,9 +291,9 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
                 gamma = torch.index_select(self.__gamma, 0, edges[0])
                 gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1)))) + gamma + beta 
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta 
             else:
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1))))
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
  
             # exp(-1/2*||vz-qz_t||^2)
             exp_eta = torch.exp(eta)
@@ -311,9 +311,9 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
                 gamma = torch.index_select(self.__gamma, 0, samples[0])
                 gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1)))) + gamma + beta
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta
             else:
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1))))
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
             
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum()   
          
