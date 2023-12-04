@@ -60,8 +60,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(init=="eigenvectors"):
                 eig_values, eig_vects = torch.linalg.eig(E_weigthed)
                 eig_values_real = eig_values.real
-                _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
-                U_norm = torch.index_select(eig_vects.real, dim=1, index=indices)         
+                _, indices = torch.topk(eig_values_real, self.__dim + 1, largest=True)
+                U_norm = torch.index_select(eig_vects.real, dim=1, index=indices[1:])         
 
             # Spectral clustering algorithm for directed graphs ((D^-(1/2) L D^-(1/2)) + (D^-(1/2) L^T D^-(1/2)))\2
             elif(init=="chung_normalized"):
@@ -79,8 +79,8 @@ class RESCAL_SMKGE(torch.nn.Module):
                 tem = ((DH @ (L @ DH)) + (DH @ (L.t() @ DH))) / 2
                 eig_values, eig_vects = torch.linalg.eig(tem)
                 eig_values_real = eig_values.real
-                _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
-                U_norm = torch.index_select(eig_vects.real, dim=1, index=indices) 
+                _, indices = torch.topk(eig_values_real, self.__dim + 1, largest=False)
+                U_norm = torch.index_select(eig_vects.real, dim=1, index=indices[1:]) 
             else:
                 # Symmetrize the matrix
                 E_weigthed = (E_weigthed + E_weigthed.T)/2 
@@ -100,8 +100,8 @@ class RESCAL_SMKGE(torch.nn.Module):
                     tem = DH @ (L @ DH)
                     eig_values, eig_vects = torch.linalg.eig(tem)
                     eig_values_real = eig_values.real
-                    _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
-                    U_norm = torch.index_select(eig_vects.real, dim=1, index=indices) 
+                    _, indices = torch.topk(eig_values_real, self.__dim + 1, largest=False)
+                    U_norm = torch.index_select(eig_vects.real, dim=1, index=indices[1:]) 
                     
                 # Spectral clustering for symmetric left normalized laplacian
                 elif(init=="left_normalized"): 
@@ -109,8 +109,8 @@ class RESCAL_SMKGE(torch.nn.Module):
                     tem = DH @ L
                     eig_values, eig_vects = torch.linalg.eig(tem)
                     eig_values_real = eig_values.real
-                    _, indices = torch.topk(eig_values_real, self.__dim, largest=True)
-                    U_norm = torch.index_select(eig_vects.real, dim=1, index=indices) 
+                    _, indices = torch.topk(eig_values_real, self.__dim+1, largest=False)
+                    U_norm = torch.index_select(eig_vects.real, dim=1, index=indices[1:]) 
                 else:
                     print(init, "is not a valid initialization method.")
         e = torch.nn.Parameter(U_norm, requires_grad=True)
@@ -267,7 +267,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 beta = beta.view(beta.shape[0], beta.shape[1], 1)    
                 eta = eta + gamma + beta 
             # A * eRe^T
-            a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size,self.__relations_num,self.__batch_size]).to_dense()
+            a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size, self.__relations_num, self.__batch_size]).to_dense()
             first_term = (a*eta).sum() 
             
             # exp(eRe^T)
@@ -327,7 +327,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             epoch_loss = float(self.__train_one_epoch(current_epoch=epoch))
             loss.append(epoch_loss)
 
-            if not math.isfinite(epoch_loss): # if poisson goes to infinity
+            if not math.isfinite(epoch_loss): 
                 loss, self.__loss = -1, -1
                 break
 

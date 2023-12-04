@@ -250,7 +250,7 @@ def process_cv(args):
         total_scores = dict()
         for dim in dims:
             try:
-                if(dim <= max_node): # We cannot have more dimensions than nodes because of the initialization techniques
+                if(dim+1 <= max_node): # We cannot have more dimensions than nodes because of the initialization techniques
                     fold_num = args.num_folds
                     total_scores[dim] = 0
                     print("Initialization: ", initialization)
