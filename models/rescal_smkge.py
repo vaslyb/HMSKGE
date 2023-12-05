@@ -3,6 +3,8 @@ import math
 import time
 import os
 import plotly.graph_objects as go
+from euclidean_kmeans import *
+
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
@@ -27,6 +29,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             )
         else:
             self.__z = self.__initialize_embeddings(init)
+            self.__clusters = torch.zeros(self.__nodes_num, dtype=torch.float64, device=device)
             self.__V = torch.nn.Parameter(
                 2 * torch.rand(dtype=torch.float64, size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
@@ -320,6 +323,24 @@ class RESCAL_SMKGE(torch.nn.Module):
             loss = (-first_term) / len(edges[0]) + second_term / len(self.__weights_per_sample)
             
         return loss
+    
+    def get_neg_likelihood_smkge(self, edges, weights, nodes=None):
+
+        if(self.__strategy=="batching"):
+            z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
+            zv = torch.matmul(self.__V.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1)
+            zq = torch.matmul(self.__Q.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1)
+            eta = - (1/2) * (torch.square(torch.norm((zv[:, :, None, :] - zq[:,None,:,:]), p=2, dim=0))).permute(1,2,0) #torch.nn.PairwiseDistance(p=2)(zv, zq).permute(1,2,0)
+            if(self.__random_effect):
+                beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
+                gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
+                gamma = gamma.view(1, gamma.shape[1],gamma.shape[0])
+                beta = beta.view(beta.shape[0], beta.shape[1], 1)    
+                eta = eta + gamma + beta 
+            # A * eRe^T
+            a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size, self.__relations_num, self.__batch_size]).to_dense()
+            first_term = (a*eta).sum() 
+    
         
     def learn(self):
 
@@ -328,6 +349,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.count_weigths()
 
         for epoch in range(self.__epoch_num):
+            if(self.__likelihood_type=="smkge") and (epoch%50==0):
+                self.__clusters = self.calculate_clusters()    
             epoch_loss = float(self.__train_one_epoch(current_epoch=epoch))
             loss.append(epoch_loss)
 
@@ -391,6 +414,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             nll = self.get_neg_likelihood_poisson(edges=edges, weights=weights, nodes=nodes)
         elif(self.__likelihood_type=="ldm"):
             nll = self.get_neg_likelihood_ldm(edges=edges, weights=weights, nodes=nodes)
+        elif(self.__likelihood_type=="smkge"):
+            nll = self.get_neg_likelihood_smkge(edges=edges, weights=weights, nodes=nodes)
 
         return nll
 
@@ -527,4 +552,8 @@ class RESCAL_SMKGE(torch.nn.Module):
         sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
 
         return sampled_edges
+    
+    def calculate_clusters(self):
+        km = EuclideanKMeans(z=self.__z, clusters_num=3, seed=10112)
+        return km.get_assignments()
   
