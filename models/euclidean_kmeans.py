@@ -175,7 +175,6 @@ if __name__ == '__main__':
     assignments = km.get_assignments()
     centroids = km.get_centroids()
 
-
     plt.figure()
     for k in range(3):
         plt.scatter(x[assignments == k, 0], x[assignments == k, 1], c=f'C{k}', s=10)
