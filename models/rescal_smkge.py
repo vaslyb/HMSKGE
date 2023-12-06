@@ -169,7 +169,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             # log(1+exp(eRe^T))) with constraint 20
             log_eta = torch.nn.Softplus()(eta)
             first_term = eta.sum() - log_eta.sum()  
-            
             # Calculate the second term for non-links
             samples = self.sample_case_control() 
             e = torch.index_select(self.__e, 0, samples[0])
@@ -186,7 +185,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()           
 
-            loss = (-first_term) / len(edges[0]) + second_term / len(self.__weights_per_sample)
+            loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
             
         return loss
 
@@ -254,7 +253,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()          
             
             # Loss = - A*eRe^T + exp(eRe^T) 
-            loss = (-first_term) / len(edges[0]) + second_term / len(self.__weights_per_sample)
+            loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
             
         return loss
 
@@ -319,7 +318,7 @@ class RESCAL_SMKGE(torch.nn.Module):
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
 
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum()  
-            loss = (-first_term) / len(edges[0]) + second_term / len(self.__weights_per_sample)
+            loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
             
         return loss
     
