@@ -110,6 +110,8 @@ class LinkPrediction(GraphBase):
         rank1 = list()
         rank2 = list()
         size = embedding_entity.shape[0]
+        dim = embedding_entity.shape[1]
+        size_relation = embedding_relation.shape[1] if embedding_relation!=None else embedding_Q.shape[2]
         for sample in pos_test_samples:    
             relation = torch.tensor([sample[1]]*size, dtype=torch.int64).view(size,1)
             
@@ -127,9 +129,8 @@ class LinkPrediction(GraphBase):
                 
                 # Calculate the values for (i,k,*)             
                 e = embedding_entity[sample[0]].repeat(size,1)
-                r = embedding_relation[:,sample[1],:].unsqueeze(0).repeat(1,size,1)
+                r = embedding_relation[:,sample[1],:].unsqueeze(1).repeat(1,size,1)
                 e_t = embedding_entity.to(torch.float64)
-                
                 if(beta!=None):
                     val1 = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma1 + beta1
                 else:
@@ -140,14 +141,14 @@ class LinkPrediction(GraphBase):
                 e_t = embedding_entity[sample[2]].repeat(size,1)
     
                 if(beta!=None):
-                    val2 = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma2 + beta2
+                    val2 = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()+ gamma2 + beta2
                 else:
                     val2 = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()
             else:
                 # Calculate the values for (i,k,*)             
                 z = embedding_entity[sample[0]].repeat(size,1)
-                q = embedding_Q[:,:,sample[1]].unsqueeze(0).repeat(size,1,1)
-                v = embedding_Q[:,:,sample[1]].unsqueeze(0).repeat(size,1,1)
+                q = embedding_Q[:,:,sample[1]].unsqueeze(2).repeat(1,1,size)
+                v = embedding_V[:,:,sample[1]].unsqueeze(2).repeat(1,1,size)
                 z_t = embedding_entity.to(torch.float64)
 
                 if(beta!=None):
