@@ -34,7 +34,6 @@ class KMeans:
         if self.__centroids is None:
             z_min, z_max = torch.min(self.__z, dim=0, keepdim=False)[0], torch.max(self.__z, dim=0, keepdim=False)[0]
             self.__centroids = z_min + (z_max - z_min) * torch.rand((clusters_num, self.__dim), device=device)
-
         # Run the model
         self.__run()
 

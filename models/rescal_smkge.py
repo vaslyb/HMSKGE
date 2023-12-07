@@ -5,7 +5,6 @@ import os
 import plotly.graph_objects as go
 from models.euclidean_kmeans import EuclideanKMeans
 
-
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
                  device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,
@@ -29,7 +28,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             )
         else:
             self.__z = self.__initialize_embeddings(init)
-            self.__assignements = torch.zeros(self.__nodes_num, dtype=torch.float64, device=device)
             self.__V = torch.nn.Parameter(
                 2 * torch.rand(dtype=torch.float64, size=(self.__dim, self.__dim, self.__relations_num), device=self.__device) - 1, requires_grad=True
             )
@@ -322,41 +320,40 @@ class RESCAL_SMKGE(torch.nn.Module):
     
     def get_neg_likelihood_smkge(self, edges, weights, nodes=None):
 
-        z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
-        zv = torch.matmul(z, self.__V)
-        zq = torch.matmul(z, self.__Q)
-        eta = - (1/2) * (torch.square(torch.norm((zv[:, :, None, :] - zq[:,None,:,:]), p=2, dim=0))).permute(1,2,0)
+        # Calculate the full term for links 
+        z = torch.index_select(self.__z, 0, edges[0])
+        z_t = torch.index_select(self.__z, 0, edges[2])
+        q = torch.index_select(self.__Q, 2, edges[1])
+        v = torch.index_select(self.__V, 2, edges[1])
         if(self.__random_effect):
-            beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
-            gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-            gamma = gamma.view(1, gamma.shape[1],gamma.shape[0])
-            beta = beta.view(beta.shape[0], beta.shape[1], 1)    
-            eta = eta + gamma + beta  
-        # A * eRe^T
-        a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size, self.__relations_num, self.__batch_size]).to_dense()
-        first_term = (a*eta).sum() 
+            beta = torch.index_select(self.__beta, 0, edges[0])
+            beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+            gamma = torch.index_select(self.__gamma, 0, edges[0])
+            gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta 
+        else:
+            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
+
+        link_term = eta.sum()
         
-        assignements = self.__assignements if nodes is None else torch.index_select(self.__assignements, index=nodes, dim=0)   
-        clusters = self.__clusters if nodes is None else torch.index_select(self.__clusters, index=nodes, dim=0)
-        
-        nodes_per_cluster = self.group_consecutive_elements_tensor(assignements)
-        second_term = 0
+        clusters = self.__clusters 
+        nodes_per_cluster = self.group_consecutive_elements_tensor(self.__assignements)
+        inner_cluster = 0
         for nodes in nodes_per_cluster:
             z = torch.index_select(self.__z, 0, nodes)
-            zv = torch.matmul(self.__V.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1)
-            zq = torch.matmul(self.__Q.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1)
-            eta = - (1/2) * (torch.square(torch.norm((zv[:, :, None, :] - zq[:,None,:,:]), p=2, dim=0))).permute(1,2,0) 
+            zv = torch.matmul(z, self.__V)
+            zq = torch.matmul(z, self.__Q)
+            eta = - (1/2) * (torch.square(torch.norm((zv[:, :, None, :] - zq[:,None,:,:]), p=2, dim=0))).permute(1,2,0)
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
                 gamma = gamma.view(1, gamma.shape[1],gamma.shape[0])
                 beta = beta.view(beta.shape[0], beta.shape[1], 1)    
                 eta = torch.exp(eta + gamma + beta)  
-            second_term += (eta).sum()         
-        for num1 in range(len(clusters)):
-            for num2 in range(num1):
-                dif = torch.norm(clusters[num1] - clusters[num2], p=2)
-                number = assignements[num1].shape[0] * assignements[num2].shape[0]
+            inner_cluster += (eta).sum()         
+
+        loss = link_term - inner_cluster
+
 
             
     def learn(self):
@@ -433,7 +430,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             nll = self.get_neg_likelihood_ldm(edges=edges, weights=weights, nodes=nodes)
         elif(self.__likelihood_type=="smkge"):
             nll = self.get_neg_likelihood_smkge(edges=edges, weights=weights, nodes=nodes)
-
         return nll
 
     def get_params(self):
@@ -569,11 +565,13 @@ class RESCAL_SMKGE(torch.nn.Module):
         sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
         return sampled_edges
     
-    def calculate_clusters(self, z=None): 
-        zv = torch.matmul(self.__V.permute(2, 0, 1),self.__z.unsqueeze(-1)).squeeze(-1)
-        zq = torch.matmul(self.__Q.permute(2, 0, 1),self.__z.unsqueeze(-1)).squeeze(-1)        
-        z = torch.cat((zv,zq), dim=1)
-        km = EuclideanKMeans(z, clusters_num=10, seed=10112)        
+    def calculate_clusters(self, z=None, clusters_num=10):
+        if(z==None):
+            zv = torch.matmul(self.__z, self.__V)
+            zq = torch.matmul(self.__z, self.__Q)   
+            z = torch.cat((zv,zq)).permute(1, 2, 0).reshape(zv.shape[1], -1).type(self.__z.dtype)
+        km = EuclideanKMeans(z, clusters_num=clusters_num, seed=10112)  
+        print(km.get_assignments(), km.get_centroids()) 
         return km.get_assignments(), km.get_centroids()
   
     def group_consecutive_elements_tensor(tensor):

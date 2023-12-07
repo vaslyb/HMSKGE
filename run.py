@@ -597,11 +597,6 @@ def split_data(args):
             edges_train = edges_solid
             edges_test = edges_fluid
             
-        else:
-            train_size = int(0.9*len(edges[0]))
-            edges_train = edges[:,:train_size]
-            edges_test = edges[:,train_size:]
-
     return max_node, max_relation, edges_train, edges_test
 
 def remap_keys(mapping):
