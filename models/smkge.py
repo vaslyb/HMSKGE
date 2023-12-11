@@ -10,7 +10,7 @@ from models.kmeans import EuclideanKMeans
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
                  device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,
-                 init_path = None, strategy = "batching", seed = 43):
+                 init_path = None, strategy = "batching", seed = 44):
         
         super(RESCAL_SMKGE, self).__init__()
         torch.cuda.manual_seed_all(seed)

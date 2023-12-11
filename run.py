@@ -45,7 +45,7 @@ def parse_arguments():
         '--split', type=bool, default=False, required=False, help="If the dataset has certain split"
     )
     parser.add_argument(
-        '--seed', type=int, default=42, required=False, help="Seed for the random process"
+        '--seed', type=int, default=43, required=False, help="Seed for the random process"
     )
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 

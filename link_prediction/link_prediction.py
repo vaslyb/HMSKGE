@@ -6,7 +6,7 @@ from graphbase.graphbase import *
 
 class LinkPrediction(GraphBase):
 
-    def __init__(self, seed = 44):
+    def __init__(self, seed = 45):
         GraphBase.__init__(self)
         torch.cuda.manual_seed_all(seed)
         torch.manual_seed(seed)    
