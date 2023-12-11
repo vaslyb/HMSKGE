@@ -1,7 +1,7 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
-from models.rescal_smkge import RESCAL_SMKGE
-from models.rescal_als import RESCAL_ALS
+from models.smkge import RESCAL_SMKGE
+from models.rescal import RESCAL_ALS
 from link_prediction.link_prediction import *
 import json
 import pickle
@@ -13,8 +13,11 @@ CUDA = True
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
 if (CUDA) and (device == "cuda:0"):
     torch.set_default_tensor_type('torch.cuda.FloatTensor')
+    torch.cuda.manual_seed_all(42)
+    torch.manual_seed(42)
 else:
     torch.set_default_tensor_type('torch.FloatTensor')
+    torch.manual_seed(42)
 
 def parse_arguments():
     parser = ArgumentParser(description="Examples: \n",

@@ -3,7 +3,7 @@ import math
 import time
 import os
 import plotly.graph_objects as go
-from models.euclidean_kmeans import EuclideanKMeans
+from models.kmeans import EuclideanKMeans
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
