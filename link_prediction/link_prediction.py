@@ -3,9 +3,9 @@ import os
 import pickle
 import torch
 from graphbase.graphbase import *
-import random
 
-random.seed(42)
+torch.cuda.manual_seed_all(42)
+torch.manual_seed(42)
 
 class LinkPrediction(GraphBase):
 
@@ -28,9 +28,9 @@ class LinkPrediction(GraphBase):
         test_neg_samples = []
         count = 0 
         while (len(triplestore)!=count):
-            one_ran = random.randrange(nodes)
-            edge_ran = random.randrange(edges)
-            two_ran = random.randrange(nodes)
+            one_ran = torch.randint(nodes, (1,), dtype=torch.int64).item()
+            edge_ran = torch.randint(edges, (1,), dtype=torch.int64).item()
+            two_ran = torch.randint(nodes, (1,), dtype=torch.int64).item()
             # Check if the edge is not in the graph
             if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
                 test_neg_samples.append([one_ran, edge_ran, two_ran])
@@ -112,8 +112,6 @@ class LinkPrediction(GraphBase):
         rank1 = list()
         rank2 = list()
         size = embedding_entity.shape[0]
-        dim = embedding_entity.shape[1]
-        size_relation = embedding_relation.shape[1] if embedding_relation!=None else embedding_Q.shape[2]
         for sample in pos_test_samples:    
             relation = torch.tensor([sample[1]]*size, dtype=torch.int64).view(size,1)
             

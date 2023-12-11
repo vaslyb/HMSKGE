@@ -5,14 +5,8 @@ import os
 import plotly.graph_objects as go
 from models.kmeans import EuclideanKMeans
 
-if torch.cuda.is_available():
-    torch.set_default_tensor_type('torch.cuda.FloatTensor')
-    torch.cuda.manual_seed_all(42)
-    torch.manual_seed(42)
-else:
-    torch.set_default_tensor_type('torch.FloatTensor')
-    torch.manual_seed(42)
-
+torch.cuda.manual_seed_all(42)
+torch.manual_seed(42)
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
@@ -363,8 +357,6 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         loss = link_term - inner_cluster
 
-
-            
     def learn(self):
 
         loss = list()

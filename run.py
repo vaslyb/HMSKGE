@@ -13,11 +13,11 @@ CUDA = True
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
 if (CUDA) and (device == "cuda:0"):
     torch.set_default_tensor_type('torch.cuda.FloatTensor')
-    torch.cuda.manual_seed_all(42)
-    torch.manual_seed(42)
 else:
     torch.set_default_tensor_type('torch.FloatTensor')
-    torch.manual_seed(42)
+
+torch.cuda.manual_seed_all(42)
+torch.manual_seed(42)
 
 def parse_arguments():
     parser = ArgumentParser(description="Examples: \n",
@@ -492,7 +492,6 @@ def graph_to_list(args, dataset_path):
     edges = torch.as_tensor(edges, dtype=torch.int, device=device).T
     weights = torch.as_tensor(weights, dtype=torch.float, device=device)
     return edges, weights
-
 
 def transform_data_to_list(edges_train, max_node, max_relation):
     
