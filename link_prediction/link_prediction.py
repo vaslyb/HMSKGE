@@ -5,6 +5,8 @@ import torch
 from graphbase.graphbase import *
 import random
 
+random.seed(42)
+
 class LinkPrediction(GraphBase):
 
     def __init__(self):

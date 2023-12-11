@@ -2,6 +2,14 @@ import torch
 
 _EPS = 1e-12
 
+if torch.cuda.is_available():
+    torch.set_default_tensor_type('torch.cuda.FloatTensor')
+    torch.cuda.manual_seed_all(42)
+    torch.manual_seed(42)
+else:
+    torch.set_default_tensor_type('torch.FloatTensor')
+    torch.manual_seed(42)
+
 class KMeans:
 
     def __init__(
