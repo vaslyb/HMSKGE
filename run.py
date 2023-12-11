@@ -16,9 +16,6 @@ if (CUDA) and (device == "cuda:0"):
 else:
     torch.set_default_tensor_type('torch.FloatTensor')
 
-torch.cuda.manual_seed_all(42)
-torch.manual_seed(42)
-
 def parse_arguments():
     parser = ArgumentParser(description="Examples: \n",
                             formatter_class=RawTextHelpFormatter)
@@ -46,6 +43,9 @@ def parse_arguments():
     )
     parser.add_argument(
         '--split', type=bool, default=False, required=False, help="If the dataset has certain split"
+    )
+    parser.add_argument(
+        '--seed', type=int, default=42, required=False, help="Seed for the random process"
     )
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
@@ -163,7 +163,7 @@ def process_train(args):
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
         )
 
         # Learn the embeddings
@@ -187,7 +187,7 @@ def process_eval(args):
     # equal to the number of positive samples and then 
     # predicting their probabilities with the trained model
     
-    lp = LinkPrediction()
+    lp = LinkPrediction(args.seed+2)
 
     if args.action == "prepare":
     
@@ -273,7 +273,7 @@ def process_cv(args):
                             edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
                             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
                             max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
-                            init_path = args.save_path, strategy = args.strategy
+                            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
                         )
 
                         # Learn the embeddings
@@ -287,7 +287,7 @@ def process_cv(args):
                         # Get the embeddings
                         embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
 
-                        lp = LinkPrediction()
+                        lp = LinkPrediction(args.seed+2)
 
                         lp.read_graph(edges_train_fold, edges_val_fold)
                         
@@ -343,7 +343,7 @@ def process_cv(args):
         edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
         , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
         max_node=max_node, max_rel=max_relation, init=best_init, random_effects=args.effects,
-        init_path = args.save_path, strategy = args.strategy
+        init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
     )
 
     # Learn the embeddings
@@ -356,7 +356,7 @@ def process_cv(args):
     # Get the embeddings
     embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
 
-    lp = LinkPrediction()
+    lp = LinkPrediction(args.seed+2)
 
     lp.read_graph(edges_train, edges_test)
 
@@ -417,7 +417,7 @@ def process_train_test(args):
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
         )
 
         # Learn the embeddings
@@ -430,7 +430,7 @@ def process_train_test(args):
         # Get the embeddings
         embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
 
-    lp = LinkPrediction()
+    lp = LinkPrediction(args.seed+2)
 
     lp.read_graph(edges_train, edges_test)
     
@@ -606,6 +606,8 @@ def remap_keys(mapping):
 
 if __name__ == "__main__":
     args = parse_arguments()
+    torch.cuda.manual_seed_all(args.seed)
+    torch.manual_seed(args.seed)
     if(args.procedure == "train"):
         process_train(args)    
     elif(args.procedure == "evaluate"):

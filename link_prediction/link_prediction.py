@@ -4,14 +4,12 @@ import pickle
 import torch
 from graphbase.graphbase import *
 
-torch.cuda.manual_seed_all(42)
-torch.manual_seed(42)
-
 class LinkPrediction(GraphBase):
 
-    def __init__(self):
+    def __init__(self, seed = 44):
         GraphBase.__init__(self)
-    
+        torch.cuda.manual_seed_all(seed)
+        torch.manual_seed(seed)    
     def create_negative_samples(self, triplestore):
         
         nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
