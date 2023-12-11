@@ -31,8 +31,8 @@ class LinkPrediction(GraphBase):
             one_ran = torch.randint(nodes, (1,), dtype=torch.int64).item()
             edge_ran = torch.randint(edges, (1,), dtype=torch.int64).item()
             two_ran = torch.randint(nodes, (1,), dtype=torch.int64).item()
-            # Check if the edge is not in the graph
-            if frozenset([one_ran, edge_ran, two_ran]) not in existing_edges:
+            # Check if the edge is not in the graph and is not a self-loop
+            if (frozenset([one_ran, edge_ran, two_ran]) not in existing_edges) and (one_ran!=two_ran):
                 test_neg_samples.append([one_ran, edge_ran, two_ran])
                 existing_edges.add(frozenset([one_ran, edge_ran, two_ran]))
                 count += 1
@@ -74,13 +74,12 @@ class LinkPrediction(GraphBase):
             beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
             gamma = torch.index_select(gamma, 0, edges[0])
             gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-        
+
         if(embedding_V==None):
             # Calculating ei*Rij*ej^T for each edge 
             e = torch.index_select(embedding_entity, 0, edges[0])
             e_t = torch.index_select(embedding_entity, 0, edges[2])
             r = torch.index_select(embedding_relation, 1, edges[1])
-            
             if(beta!=None):
                 features = (torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze() + gamma + beta).tolist()
             else:
@@ -91,7 +90,6 @@ class LinkPrediction(GraphBase):
             z_t = torch.index_select(embedding_entity, 0, edges[2])
             q = torch.index_select(embedding_Q, 2, edges[1])
             v = torch.index_select(embedding_V, 2, edges[1])
-            
             if(beta!=None):
                 features = (-(1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta).tolist()
             else:

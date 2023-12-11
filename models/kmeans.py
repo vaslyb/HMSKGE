@@ -77,7 +77,6 @@ class KMeans:
 
         return self.__centroids
 
-
 class EuclideanKMeans:
 
     def __init__(
@@ -182,5 +181,3 @@ if __name__ == '__main__':
         plt.scatter(x[assignments == k, 0], x[assignments == k, 1], c=f'C{k}', s=10)
     plt.plot(centroids[:, 0], centroids[:, 1], 'kx', markersize=10)
     plt.show()
-
-
