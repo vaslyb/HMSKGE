@@ -24,7 +24,7 @@ def parse_arguments():
         '--likelihood', type=str, required=True, help="The propability function"
     )
     parser.add_argument(
-        '--triplet', type=int, default=1, required=False, help="datatype"
+        '--triplet', type=int, default=1, required=False, help="Datatype"
     )
     parser.add_argument(
         '--init', type=str, default="random", required=False, help="How to initialise your model"
@@ -36,7 +36,7 @@ def parse_arguments():
         '--strategy', type=str, default="batching", required=False, help="The strategy of training"
     )
     parser.add_argument(
-        '--mst', type=int, default=1, required=False, help="if use minimum spanning tree for calculating the training set"
+        '--mst', type=int, default=1, required=False, help="If we use minimum spanning tree for calculating the training set"
     )
     parser.add_argument(
         '--train_metric', type=int, default=True, required=False, help="Show ROC-AUC in training data"
@@ -45,7 +45,7 @@ def parse_arguments():
         '--split', type=bool, default=False, required=False, help="If the dataset has certain split"
     )
     parser.add_argument(
-        '--seed', type=int, default=43, required=False, help="Seed for the random process"
+        '--seed', type=int, default=43, required=False, help="Seed for the random processes"
     )
     parser.add_argument(
         '--cluster_num', type=int, default=2, required=False, help="The number of clusters for smkge"
@@ -124,7 +124,7 @@ def parse_arguments():
         '--num_folds', type=int, default=5, required=False, help='The number of folds'
     )
     fold_parser.add_argument(
-        '--eval', type=float, default=0.0, required=False, help='Whether to evaluate the model'
+        '--eval', type=float, default=0.0, required=False, help='Whether we evaluate the model or not'
     )
     return parser.parse_args()
 
@@ -245,6 +245,7 @@ def process_cv(args):
     steps_per_epoch = args.spe
     batch_size = args.batch_size
     lr = args.lr
+    # Make the train-test split based on minimum spanning tree or certain split in the dataset
     max_node, max_relation, edges_train, edges_test = split_data(args)
     
     fold_size = int(len(edges_train[0])/args.num_folds)
@@ -262,6 +263,7 @@ def process_cv(args):
                     print("Initialization: ", initialization)
                     print("Dimension: ", dim)
                     
+                    # Cross-validation in the training set
                     for num_fold in range(args.num_folds):
                         init_edge = torch.tensor([],dtype=torch.int) 
                         for i in range((args.num_folds-1)):
@@ -341,6 +343,8 @@ def process_cv(args):
     print("Best dimension: ", best_dim)
     print("Best initialization: ", best_init)
     
+    # Run the model with the best hyperparameters
+    
     # Initialize the model
     rescal = RESCAL_SMKGE(
         edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
@@ -396,7 +400,9 @@ def process_train_test(args):
     # and we test it on the whole test set the split 
     # is done based on Minimum Spanning Tree
     # or if there is a certain split in the dataset
-    # we use it
+    # we use it. We can also train the model with  
+    # the train set and evaluate it with the eval set
+    # if args.eval > 0.0
     
     dim = args.dim
     epoch_num = args.epoch_num
@@ -572,10 +578,10 @@ def split_data(args):
             # Calculate the number of folds
             fold_num = max((int((10*len(edges_fluid[0]))/len(edges[0]))),1)
             fold_size = int(len(edges_fluid[0])/fold_num)
-
         else:      
             fold_num = args.num_folds
             fold_size = int(len(edges[0])/fold_num)
+            
         # If we can apply cross-validation
         if(fold_num!=1):
             
