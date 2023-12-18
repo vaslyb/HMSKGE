@@ -124,7 +124,7 @@ def parse_arguments():
         '--num_folds', type=int, default=5, required=False, help='The number of folds'
     )
     fold_parser.add_argument(
-        '--eval', type=bool, default=False, required=False, help='Whether to evaluate the model'
+        '--eval', type=float, default=0.0, required=False, help='Whether to evaluate the model'
     )
     return parser.parse_args()
 
@@ -545,9 +545,9 @@ def split_data(args):
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
     # If using proccess_train_test as evaluation
-    if(args.eval==True):
+    if(args.eval>0):
         edges, _ = graph_to_list(args, args.dataset+"/train.edgelist")
-        threshold = int(len(edges[0])*0.97)
+        threshold = int(len(edges[0])* args.eval)
         edges_train = edges[:, :threshold]
         edges_test = edges[:, threshold:]
     # If there is a certain split in the dataset
