@@ -9,8 +9,9 @@ class LinkPrediction(GraphBase):
     def __init__(self, seed = 45):
         GraphBase.__init__(self)
         torch.cuda.manual_seed_all(seed)
-        torch.manual_seed(seed)    
-    def create_negative_samples(self, triplestore):
+        torch.manual_seed(seed)  
+          
+    def __create_negative_samples(self, triplestore):
         
         nodes = max(set(torch.cat((self.g_train[0], self.g_train[2]),dim=0))) + 1
         edges = max(set(self.g_train[1])) + 1  
@@ -44,8 +45,8 @@ class LinkPrediction(GraphBase):
         train_pos_samples = self.g_train.t().tolist()
         
         # Take negative samples    
-        test_neg_samples = self.create_negative_samples(test_pos_samples)
-        train_neg_samples = self.create_negative_samples(train_pos_samples)
+        test_neg_samples = self.__create_negative_samples(test_pos_samples)
+        train_neg_samples = self.__create_negative_samples(train_pos_samples)
         
         # Prepare the positive and negative samples 
         test_samples = test_pos_samples + test_neg_samples
@@ -65,7 +66,7 @@ class LinkPrediction(GraphBase):
         else:
             return test_samples, test_labels, train_samples, train_labels
             
-    def extract_scalar_from_embeddings(self, edges, embedding_entity, embedding_V = None, embedding_Q = None, embedding_relation = None, beta=None, gamma=None):
+    def __extract_scalar_from_embeddings(self, edges, embedding_entity, embedding_V = None, embedding_Q = None, embedding_relation = None, beta=None, gamma=None):
         edges = torch.tensor(edges).t()
         if(beta!=None):
             beta = torch.index_select(beta, 0, edges[0])
@@ -122,7 +123,6 @@ class LinkPrediction(GraphBase):
                 gamma2 = gamma2.gather(1, relation).squeeze()
             
             if(embedding_V==None):
-                
                 # Calculate the values for (i,k,*)             
                 e = embedding_entity[sample[0]].repeat(size,1)
                 r = embedding_relation[:,sample[1],:].unsqueeze(1).repeat(1,size,1)
@@ -198,7 +198,7 @@ class LinkPrediction(GraphBase):
                 
         # Take the predictions from the model 
         with torch.no_grad():
-            test_preds = self.extract_scalar_from_embeddings(
+            test_preds = self.__extract_scalar_from_embeddings(
                 edges=test_samples,
                 embedding_entity = embedding_entity,
                 embedding_relation = embedding_relation,
@@ -209,7 +209,7 @@ class LinkPrediction(GraphBase):
                 )
         
             if(train_samples!=None):
-                train_preds = self.extract_scalar_from_embeddings(
+                train_preds = self.__extract_scalar_from_embeddings(
                     edges=train_samples,
                     embedding_entity = embedding_entity,
                     embedding_relation = embedding_relation,

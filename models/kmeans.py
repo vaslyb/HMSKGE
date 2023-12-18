@@ -2,9 +2,6 @@ import torch
 
 _EPS = 1e-12
 
-torch.cuda.manual_seed_all(42)
-torch.manual_seed(42)
-
 class KMeans:
 
     def __init__(
@@ -30,6 +27,7 @@ class KMeans:
 
         # Set the seed value for reproducibility
         torch.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)
 
         # Set the cluster assignments and centroids
         self.__r = r if r is not None else torch.zeros(z.shape[0], dtype=torch.long, device=device)
@@ -103,7 +101,8 @@ class EuclideanKMeans:
 
         # Set the seed value for reproducibility
         torch.manual_seed(seed)
-
+        torch.cuda.manual_seed_all(seed)
+        
         # Set the cluster assignments and centroids
         self.__r = r if r is not None else torch.zeros(z.shape[0], dtype=torch.long, device=device)
         self.__centroids = centroids
@@ -113,7 +112,6 @@ class EuclideanKMeans:
         self.__auxiliary_vars = auxiliary_vars
         if self.__r is not None:
             self.__auxiliary_vars = torch.ones(self.__nodes_num, self.__clusters_num, device=device)
-
         # Run the model
         self.__run()
 
@@ -124,7 +122,6 @@ class EuclideanKMeans:
             auxiliary_vars = self.__update_auxiliary_vars()
             new_r = self.__update_assignments(centroids=self.__centroids, auxiliary_vars=auxiliary_vars)
             new_centroids = self.__update_centroids(r=new_r, auxiliary_vars=auxiliary_vars)
-
             # Check if the algorithm has converged
             if torch.dist(self.__centroids, new_centroids, p=2)**2 < self.__tol:
                 break
@@ -135,11 +132,12 @@ class EuclideanKMeans:
             self.__auxiliary_vars = auxiliary_vars
 
     def __update_centroids(self, r, auxiliary_vars):
-
         new_centroids = torch.zeros_like(self.__centroids)
+        # auxiliary variable are the distance of embedding from the centroids
         new_centroids.index_add_(
             0, index=r, source=self.__z / auxiliary_vars.gather(dim=1, index=r.unsqueeze(-1))
         )
+        # this operation produces nans sometimes (when num_clusters is 10)
         new_centroids /= torch.zeros_like(new_centroids).index_add_(
             0, index=r, source=1. / auxiliary_vars.gather(dim=1, index=r.unsqueeze(-1)).expand(self.__nodes_num, self.__dim),
         )
@@ -147,23 +145,17 @@ class EuclideanKMeans:
         return new_centroids
 
     def __update_assignments(self, centroids, auxiliary_vars):
-
         new_r = ((torch.cdist(self.__z, centroids)**2 / auxiliary_vars) + auxiliary_vars).argmin(dim=1)
-
         return new_r
 
     def __update_auxiliary_vars(self):
-
         new_auxiliary_vars = torch.cdist(self.__z, self.__centroids)
-
         return new_auxiliary_vars
 
     def get_assignments(self):
-
         return self.__r
 
     def get_centroids(self):
-
         return self.__centroids
 
 if __name__ == '__main__':
@@ -171,7 +163,6 @@ if __name__ == '__main__':
     x = torch.vstack((
         torch.randn(100, 2), 1.2*torch.randn(100, 2) + torch.tensor([-2, 5]), torch.randn(100, 2) + torch.tensor([-2, -5]),
     ))
-
     km = EuclideanKMeans(z=x, clusters_num=3, seed=10112)
     assignments = km.get_assignments()
     centroids = km.get_centroids()

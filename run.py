@@ -47,6 +47,9 @@ def parse_arguments():
     parser.add_argument(
         '--seed', type=int, default=43, required=False, help="Seed for the random process"
     )
+    parser.add_argument(
+        '--cluster_num', type=int, default=2, required=False, help="The number of clusters for smkge"
+    )    
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
     # Training mode
@@ -76,7 +79,6 @@ def parse_arguments():
     )
 
     # Evaluation mode
-
     evaluate_parser = subparsers.add_parser('evaluate')
     evaluate_parser = evaluate_parser.add_subparsers(help='action in evaluation', dest="action")
 
@@ -95,7 +97,6 @@ def parse_arguments():
         )
     
     # Cross validation mode / train-test mode
-
     fold_parser = subparsers.add_parser('fold', aliases=['train_test'])
 
     fold_parser.add_argument(
@@ -122,12 +123,14 @@ def parse_arguments():
     fold_parser.add_argument(
         '--num_folds', type=int, default=5, required=False, help='The number of folds'
     )
+    fold_parser.add_argument(
+        '--eval', type=bool, default=False, required=False, help='Whether to evaluate the model'
+    )
     return parser.parse_args()
 
 def process_train(args):
 
     # Train the model and save the embeddings
-
     dataset_path = args.dataset
     save_path = args.save_path
     dim = args.dim
@@ -163,7 +166,7 @@ def process_train(args):
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
         )
 
         # Learn the embeddings
@@ -190,7 +193,7 @@ def process_eval(args):
     lp = LinkPrediction(args.seed+2)
 
     if args.action == "prepare":
-    
+        
         edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
         edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
 
@@ -273,7 +276,7 @@ def process_cv(args):
                             edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
                             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
                             max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
-                            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
+                            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
                         )
 
                         # Learn the embeddings
@@ -417,7 +420,7 @@ def process_train_test(args):
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
         )
 
         # Learn the embeddings
@@ -468,7 +471,6 @@ def process_train_test(args):
 def graph_to_list(args, dataset_path):
 
     # Read the graph to a list
-
     edges, weights = [],[]
     with open(dataset_path, 'r') as f:    
         for line in f.readlines():
@@ -496,7 +498,6 @@ def graph_to_list(args, dataset_path):
 def transform_data_to_list(edges_train, max_node, max_relation):
     
     # Transform data to desirable format, list of sparse matrices
-    
     triplets_by_relation = {}
     for subject, relation, object in edges_train.T:
         if int(relation) not in triplets_by_relation:
@@ -543,8 +544,15 @@ def split_data(args):
  
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
-    if(not args.split):
-    
+    # If using proccess_train_test as evaluation
+    if(args.eval==True):
+        edges, _ = graph_to_list(args, args.dataset+"/train.edgelist")
+        threshold = int(len(edges[0])*0.97)
+        edges_train = edges[:, :threshold]
+        edges_test = edges[:, threshold:]
+    # If there is a certain split in the dataset
+    elif(not args.split):
+        # If we want connected train graph
         if(args.mst == 1):
             # Calculating the minimum spanning tree
             edgelist = [[int(sublist[0]), int(sublist[2])] for sublist in edges.T]
@@ -568,15 +576,7 @@ def split_data(args):
         else:      
             fold_num = args.num_folds
             fold_size = int(len(edges[0])/fold_num)
-
-        if(fold_num!=1):
-            # Split the data
-            splits = list()
-            if(args.mst ==1):
-                splits = list(map(lambda x: x.to(device),torch.split(edges_fluid, fold_size, dim=1)))
-            else:
-                splits = list(map(lambda x: x.to(device),torch.split(edges, fold_size, dim=1)))
-
+        # If we can apply cross-validation
         if(fold_num!=1):
             
             splits = list()

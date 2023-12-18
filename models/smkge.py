@@ -3,18 +3,18 @@ import math
 import time
 import os
 import plotly.graph_objects as go
-from models.kmeans import EuclideanKMeans
-
-
+from models.kmeans import *
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
                  device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,
-                 init_path = None, strategy = "batching", seed = 44):
+                 init_path = None, strategy = "batching", seed = 44, cluster = 2):
         
         super(RESCAL_SMKGE, self).__init__()
         torch.cuda.manual_seed_all(seed)
         torch.manual_seed(seed)
+        self.__cluster_num = cluster
+        self.__seed = seed
         self.__strategy = strategy
         self.__random_effect = random_effects
         self.__edges = edges.to(device)
@@ -172,7 +172,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             log_eta = torch.nn.Softplus()(eta)
             first_term = eta.sum() - log_eta.sum()  
             # Calculate the second term for non-links
-            samples = self.sample_case_control() 
+            samples = self.__sample_case_control() 
             e = torch.index_select(self.__e, 0, samples[0])
             e_t = torch.index_select(self.__e, 0, samples[2])
             r = torch.index_select(self.__R, 1, samples[1]) 
@@ -240,7 +240,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             first_term = eta.sum() - exp_eta.sum()
             
             # Calculate the second term for non-links
-            samples = self.sample_case_control() # randomly sample 
+            samples = self.__sample_case_control() # randomly sample 
             e = torch.index_select(self.__e, 0, samples[0])
             e_t = torch.index_select(self.__e, 0, samples[2])
             r = torch.index_select(self.__R, 1, samples[1])   
@@ -303,7 +303,7 @@ class RESCAL_SMKGE(torch.nn.Module):
  
             first_term = eta.sum() - exp_eta.sum()
             # Calculate the second term for non-links
-            samples = self.sample_case_control() 
+            samples = self.__sample_case_control() 
             z = torch.index_select(self.__z, 0, samples[0])
             z_t = torch.index_select(self.__z, 0, samples[2])
             q = torch.index_select(self.__Q, 2, samples[1])
@@ -322,9 +322,10 @@ class RESCAL_SMKGE(torch.nn.Module):
             
         return loss
     
+    # Implementation of smkge
     def get_neg_likelihood_smkge(self, edges, weights, nodes=None):
 
-        # Calculate the full term for links 
+        # Calculate the link term 
         z = torch.index_select(self.__z, 0, edges[0])
         z_t = torch.index_select(self.__z, 0, edges[2])
         q = torch.index_select(self.__Q, 2, edges[1])
@@ -337,11 +338,11 @@ class RESCAL_SMKGE(torch.nn.Module):
             eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta 
         else:
             eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
-
         link_term = eta.sum()
+
+        nodes_per_cluster = self.__group_nodes(self.__assignements)
         
-        clusters = self.__clusters 
-        nodes_per_cluster = self.group_consecutive_elements_tensor(self.__assignements)
+        # Calculate the inner cluster full term
         inner_cluster = 0
         for nodes in nodes_per_cluster:
             z = torch.index_select(self.__z, 0, nodes)
@@ -356,17 +357,33 @@ class RESCAL_SMKGE(torch.nn.Module):
                 eta = torch.exp(eta + gamma + beta)  
             inner_cluster += (eta).sum()         
 
-        loss = link_term - inner_cluster
+        # Calculate the outer cluster full term
+        
+        outter_cluster = 0      
+        for nodes1 in len(nodes_per_cluster):
+            for nodes2 in len(nodes_per_cluster):
+                if(nodes1!=nodes2):
+                    if(self.__random_effect):
+                        beta = torch.index_select(self.__beta, 0, nodes_per_cluster[nodes1])
+                        gamma = torch.index_select(self.__gamma, 0, nodes_per_cluster[nodes2])
+                        
+                    cluster1 = self.__clusters[nodes1]
+                    cluster2 = self.__clusters[nodes2]
+                        
 
+
+        loss = link_term - inner_cluster
+        
+        return loss
     def learn(self):
 
         loss = list()
         if(self.__strategy=="case_control"):
-            self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.count_weigths()
+            self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.__count_weigths()
 
         for epoch in range(self.__epoch_num):
             if(self.__likelihood_type=="smkge") and (epoch%50==0):
-                self.__assignements, self.__clusters = self.calculate_clusters()    
+                self.__assignements, self.__clusters = self.__calculate_clusters()    
             epoch_loss = float(self.__train_one_epoch(current_epoch=epoch))
             loss.append(epoch_loss)
 
@@ -492,7 +509,6 @@ class RESCAL_SMKGE(torch.nn.Module):
         fig.write_image(new_directory+"loss_plot.png")
         
     # Batch training
-
     def __train_one_batch(self):
 
         # Sample nodes
@@ -520,7 +536,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         return loss   
      
     # Calculate the weight, node and edge  of each sample for case control
-    def count_weigths(self, rank=5): 
+    def __count_weigths(self, rank=5): 
         edgeid_per_sample = list()
         nodeid_per_sample = list()
         weights_per_sample = list()
@@ -561,32 +577,29 @@ class RESCAL_SMKGE(torch.nn.Module):
         
         return weights_per_sample, nodeid_per_sample, edgeid_per_sample
     
-    def sample_case_control(self):
+    def __sample_case_control(self):
         sample_size = len(self.__weights_per_sample)
         sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
         sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
         return sampled_edges
     
-    def calculate_clusters(self, z=None, clusters_num=10):
+    # Calculating the clusters of embeddings z that have 
+    def __calculate_clusters(self, z=None, clusters_num = None):
+        if (clusters_num==None):
+            clusters_num = self.__cluster_num
         if(z==None):
             zv = torch.matmul(self.__z, self.__V)
-            zq = torch.matmul(self.__z, self.__Q)   
-            z = torch.cat((zv,zq)).permute(1, 2, 0).reshape(zv.shape[1], -1).type(self.__z.dtype)
-        km = EuclideanKMeans(z, clusters_num=clusters_num, seed=10112)  
-        print(km.get_assignments(), km.get_centroids()) 
+            zq = torch.matmul(self.__z, self.__Q)  
+            zv =  torch.cat(tuple(zv[i, :, :] for i in range(zv.size(0))), dim=1)
+            zq =  torch.cat(tuple(zq[i, :, :] for i in range(zq.size(0))), dim=1) 
+            z = torch.cat((zv, zq), dim=1)
+        km = EuclideanKMeans(z, clusters_num = clusters_num, seed = self.__seed + 2) 
+        
         return km.get_assignments(), km.get_centroids()
   
-    def group_consecutive_elements_tensor(tensor):
-        result = []
-        current_group = []
-
-        for i in range(1, len(tensor)):
-            if tensor[i] != tensor[i - 1] + 1:
-                result.append(torch.tensor(current_group))
-                current_group = []
-            current_group.append(tensor[i - 1])
-
-        if current_group:
-            result.append(torch.tensor(current_group + [tensor[-1]]))
-
+    def __group_nodes(self, nodes):
+        result = list()
+        values = torch.unique(nodes)
+        for i in values:
+            result.append(torch.where(nodes == i)[0].to(torch.int32))
         return result
