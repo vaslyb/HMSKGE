@@ -470,7 +470,7 @@ def process_train_test(args):
 
     json_string = json.dumps(scores, indent=4)  
 
-    with open(args.save_path+"results.json", "w") as json_file:
+    with open(args.save_path+"/results.json", "w") as json_file:
         json_file.write(json_string)
 
 
