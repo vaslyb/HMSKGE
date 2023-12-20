@@ -1,2 +1,2 @@
-# SMKGE
-Scalable Metric Knowledge Graph Embeddings
+# Scalable Metric Knowledge Graph Embeddings
+
