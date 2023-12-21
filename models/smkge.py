@@ -542,16 +542,13 @@ class RESCAL_SMKGE(torch.nn.Module):
         weights_per_sample = list()
         triplets_by_relation = dict()
     
-        for subject, relation, object in self.__edges.T:
-            if int(relation) not in triplets_by_relation:
-                triplets_by_relation[int(relation)] = list()
-            triplets_by_relation[int(relation)].append((subject, object))
+        for subject, relation, obj in self.__edges.T:
+            relation = int(relation)
+            triplets_by_relation.setdefault(relation, []).append((subject, obj))
             
-        if len(triplets_by_relation) != self.__relations_num:
-            for i in range(self.__relations_num):
-                if i not in triplets_by_relation:
-                    triplets_by_relation[i] = [-1,-1]
-                    
+        for i in range(self.__relations_num):
+            triplets_by_relation.setdefault(i, [(-1, -1)])
+
         for key,value in triplets_by_relation.items():
             if value[0]!=-1:
                 degrees = torch.bincount(torch.tensor(value).flatten())
