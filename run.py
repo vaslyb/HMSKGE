@@ -473,7 +473,6 @@ def process_train_test(args):
     with open(args.save_path+"/results.json", "w") as json_file:
         json_file.write(json_string)
 
-
 def graph_to_list(args, dataset_path):
 
     # Read the graph to a list
