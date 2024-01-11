@@ -71,8 +71,8 @@ class LinkPrediction(GraphBase):
         if(beta!=None):
             beta = torch.index_select(beta, 0, edges[0])
             beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-            gamma = torch.index_select(gamma, 0, edges[0])
-            gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
+            gamma = torch.index_select(gamma, 0, edges[2])
+            gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[2]), 1)).squeeze()
 
         if(embedding_V==None):
             # Calculating ei*Rij*ej^T for each edge 
