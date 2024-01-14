@@ -111,14 +111,15 @@ class LinkPrediction(GraphBase):
             relation = torch.tensor([sample[1]]*size, dtype=torch.int64).view(size,1)
             
             if(beta!=None):
-                beta1 = torch.index_select(beta, 0, torch.tensor(sample[0])).repeat(size,1)
-                beta1 = beta1.gather(1, relation).squeeze()
-                gamma1 = gamma.to(torch.float64)
-                gamma1 = gamma1.gather(1, relation).squeeze()
-                beta2 = beta.to(torch.float64)
-                beta2 = beta2.gather(1, relation).squeeze()
-                gamma2 = torch.index_select(gamma, 0, torch.tensor(sample[2])).repeat(size,1)
-                gamma2 = gamma2.gather(1, relation).squeeze()
+                entity = size*[sample[0]]
+                relation = size*[sample[1]]
+                entity_t = size*[sample[2]] 
+
+                beta1 = beta[entity, relation].to(torch.float64).squeeze()
+                gamma1 = gamma[:,sample[1]].to(torch.float64).squeeze()
+                
+                beta2 = beta[:,sample[1]].to(torch.float64).squeeze()
+                gamma2 = gamma[entity_t, relation].to(torch.float64).squeeze()
             
             if(embedding_V==None):
                 # Calculate the values for (i,k,*)             
