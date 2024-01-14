@@ -160,10 +160,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             r = torch.index_select(self.__R, 1, edges[1])
 
             if(self.__random_effect):
-                beta = torch.index_select(self.__beta, 0, edges[0])
-                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                gamma = torch.index_select(self.__gamma, 0, edges[2])
-                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[2]), 1)).squeeze()
+                beta = self.__beta[edges[0], edges[1]]
+                gamma = self.__gamma[edges[2], edges[1]]
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() 
@@ -178,10 +176,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             r = torch.index_select(self.__R, 1, samples[1]) 
 
             if(self.__random_effect):
-                beta = torch.index_select(self.__beta, 0, samples[0])
-                beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                gamma = torch.index_select(self.__gamma, 0, samples[2])
-                gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[2]), 1)).squeeze()
+                beta = self.__beta[samples[0], samples[1]]
+                gamma = self.__gamma[samples[2], samples[1]]
                 second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta) * self.__weights_per_sample).sum()   
 
             else:
@@ -226,10 +222,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             e_t = torch.index_select(self.__e, 0, edges[2])
             r = torch.index_select(self.__R, 1, edges[1])
             if(self.__random_effect):
-                beta = torch.index_select(self.__beta, 0, edges[0])
-                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                gamma = torch.index_select(self.__gamma, 0, edges[2])
-                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[2]), 1)).squeeze()
+                beta = self.__beta[edges[0], edges[1]]
+                gamma = self.__gamma[edges[2], edges[1]]
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()
@@ -245,10 +239,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             e_t = torch.index_select(self.__e, 0, samples[2])
             r = torch.index_select(self.__R, 1, samples[1])   
             if(self.__random_effect):
-                beta = torch.index_select(self.__beta, 0, samples[0])
-                beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                gamma = torch.index_select(self.__gamma, 0, samples[2])
-                gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[2]), 1)).squeeze()
+                beta = self.__beta[samples[0], samples[1]]
+                gamma = self.__gamma[samples[2], samples[1]]
                 second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()+ gamma + beta) * self.__weights_per_sample ).sum()   
 
             else:
@@ -290,10 +282,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             q = torch.index_select(self.__Q, 2, edges[1])
             v = torch.index_select(self.__V, 2, edges[1])
             if(self.__random_effect):
-                beta = torch.index_select(self.__beta, 0, edges[0])
-                beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-                gamma = torch.index_select(self.__gamma, 0, edges[2])
-                gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[2]), 1)).squeeze()
+                beta = self.__beta[edges[0], edges[1]]
+                gamma = self.__gamma[edges[2], edges[1]]
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta 
             else:
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
@@ -309,10 +299,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             q = torch.index_select(self.__Q, 2, samples[1])
             v = torch.index_select(self.__V, 2, samples[1])
             if(self.__random_effect):
-                beta = torch.index_select(self.__beta, 0, samples[0])
-                beta = beta.gather(1, samples[1].type(torch.int64).view(len(samples[0]), 1)).squeeze()
-                gamma = torch.index_select(self.__gamma, 0, samples[2])
-                gamma = gamma.gather(1, samples[1].type(torch.int64).view(len(samples[2]), 1)).squeeze()
+                beta = self.__beta[samples[0], samples[1]]
+                gamma = self.__gamma[samples[2], samples[1]]
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta
             else:
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1), z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
@@ -331,10 +319,8 @@ class RESCAL_SMKGE(torch.nn.Module):
         q = torch.index_select(self.__Q, 2, edges[1])
         v = torch.index_select(self.__V, 2, edges[1])
         if(self.__random_effect):
-            beta = torch.index_select(self.__beta, 0, edges[0])
-            beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-            gamma = torch.index_select(self.__gamma, 0, edges[2])
-            gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[2]), 1)).squeeze()
+            beta = self.__beta[edges[0], edges[1]]
+            gamma = self.__gamma[edges[2], edges[1]]
             eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta 
         else:
             eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
@@ -370,8 +356,6 @@ class RESCAL_SMKGE(torch.nn.Module):
                     cluster1 = self.__clusters[nodes1]
                     cluster2 = self.__clusters[nodes2]
                         
-
-
         loss = link_term - inner_cluster
         
         return loss

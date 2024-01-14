@@ -69,10 +69,8 @@ class LinkPrediction(GraphBase):
     def __extract_scalar_from_embeddings(self, edges, embedding_entity, embedding_V = None, embedding_Q = None, embedding_relation = None, beta=None, gamma=None):
         edges = torch.tensor(edges).t()
         if(beta!=None):
-            beta = torch.index_select(beta, 0, edges[0])
-            beta = beta.gather(1, edges[1].type(torch.int64).view(len(edges[0]), 1)).squeeze()
-            gamma = torch.index_select(gamma, 0, edges[2])
-            gamma = gamma.gather(1, edges[1].type(torch.int64).view(len(edges[2]), 1)).squeeze()
+            beta = beta[edges[0],edges[1]]
+            gamma = gamma[edges[2],edges[1]]
 
         if(embedding_V==None):
             # Calculating ei*Rij*ej^T for each edge 
