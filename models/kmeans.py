@@ -13,7 +13,6 @@ class KMeans:
         # Set the data/node embeddings and their cluster assignments
         self.__z = z
         self.__clusters_num = clusters_num
-
         # Get the number of elements and the dimension of the embedding
         self.__nodes_num = z.shape[0]
         self.__dim = z.shape[1]
@@ -57,14 +56,24 @@ class KMeans:
 
         new_centroids = torch.zeros_like(self.__centroids)
         new_centroids.index_add_(0, index=r, source=self.__z)
-        new_centroids /= (torch.unique(r, sorted=True, return_counts=True)[1] + _EPS).unsqueeze(-1)
+        clusters = torch.unique(r, sorted=True, return_counts=True)
+        cluster0 = torch.zeros(self.__clusters_num, dtype=torch.int64)
+        cluster1 = torch.zeros(self.__clusters_num, dtype=torch.int64)
+        count = 0
+        for i in range(self.__clusters_num):
+            if i not in clusters[0]:
+                cluster0[i] = i
+                cluster1[i] = 0
+            else:
+                cluster0[i] = clusters[0][count]
+                cluster1[i] = clusters[1][count]
+                count += 1
+        new_centroids /= (cluster1+ _EPS).unsqueeze(-1)
 
         return new_centroids
 
     def __update_assignments(self, centroids):
-
         new_r = torch.cdist(self.__z, centroids).argmin(dim=1)
-
         return new_r
 
     def get_assignments(self):

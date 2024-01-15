@@ -48,7 +48,7 @@ def parse_arguments():
         '--seed', type=int, default=43, required=False, help="Seed for the random processes"
     )
     parser.add_argument(
-        '--cluster_num', type=int, default=2, required=False, help="The number of clusters for smkge"
+        '--cluster_num', type=int, default=4, required=False, help="The number of clusters for smkge"
     )    
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
@@ -350,7 +350,7 @@ def process_cv(args):
         edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
         , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
         max_node=max_node, max_rel=max_relation, init=best_init, random_effects=args.effects,
-        init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
+        init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
     )
 
     # Learn the embeddings
