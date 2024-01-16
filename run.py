@@ -33,7 +33,7 @@ def parse_arguments():
         '--effects', type=bool, default=False, required=False, help="Whether to use random effects or not"
     )
     parser.add_argument(
-        '--strategy', type=str, default="batching", required=False, help="The strategy of training"
+        '--strategy', type=str, default="case_control", required=False, help="The strategy of training"
     )
     parser.add_argument(
         '--mst', type=int, default=1, required=False, help="If we use minimum spanning tree for calculating the training set"
@@ -431,8 +431,8 @@ def process_train_test(args):
 
         # Learn the embeddings
         loss, _ = rescal.learn()
-
-        rescal.plot(loss,args.save_path)
+        if(loss!=-1):
+            rescal.plot(loss,args.save_path)
         with open(args.save_path + "loss.pkl", 'wb') as file:
             pickle.dump(loss, file)
                 

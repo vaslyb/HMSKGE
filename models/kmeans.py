@@ -57,8 +57,8 @@ class KMeans:
         new_centroids = torch.zeros_like(self.__centroids)
         new_centroids.index_add_(0, index=r, source=self.__z)
         clusters = torch.unique(r, sorted=True, return_counts=True)
-        cluster0 = torch.zeros(self.__clusters_num, dtype=torch.int64)
-        cluster1 = torch.zeros(self.__clusters_num, dtype=torch.int64)
+        cluster0 = torch.zeros(self.__clusters_num)
+        cluster1 = torch.zeros(self.__clusters_num)
         count = 0
         for i in range(self.__clusters_num):
             if i not in clusters[0]:
