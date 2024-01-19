@@ -346,33 +346,36 @@ class RESCAL_SMKGE(torch.nn.Module):
                    
         embed_size = self.__z.shape[1]
         
+        # Calculate the outer cluster full term 
+        
         # Calculate the distances between mupik -mupjk
         clusters_num = len(self.__clusters)
-        new_clusters_subject = torch.zeros((clusters_num, self.__relations_num, embed_size))
-        new_clusters_object = torch.zeros((clusters_num, self.__relations_num, embed_size))
-        for num_cluster,cluster in enumerate(self.__clusters):
-            for r in range(self.__relations_num):
-                r_embed = cluster[r::self.__relations_num]
+        mu_subject = torch.zeros((clusters_num, self.__relations_num, embed_size))
+        mu_object = torch.zeros((clusters_num, self.__relations_num, embed_size))
+        for cluster_id, cluster in enumerate(self.__clusters):
+            for r_id in range(self.__relations_num):
+                r_embed = cluster[r_id::self.__relations_num]
                 r_embed1, r_embed2 = torch.chunk(r_embed, 2, dim=0)
-                new_clusters_subject[num_cluster, r, :] += r_embed1
-                new_clusters_object[num_cluster, r, :] += r_embed2
-        mus = torch.zeros(clusters_num, clusters_num, self.__relations_num)
-        for nodes1 in range(clusters_num):
-            for nodes2 in range(clusters_num):
+                print(mu_subject[cluster_id, r_id, :],r_embed1)
+                mu_subject[cluster_id, r_id, :] += r_embed1
+                mu_object[cluster_id, r_id, :] += r_embed2
+                
+        mu_dif = torch.zeros(clusters_num, clusters_num, self.__relations_num)
+        for cluster_id1 in range(clusters_num):
+            for  cluster_id2 in range(clusters_num):
                 for relation in range(self.__relations_num):
-                    if(nodes1 == nodes2):
-                        mus[nodes1, nodes2, relation] = 0
+                    if(cluster_id1 == cluster_id2):
+                        mu_dif[cluster_id1, cluster_id2, relation] = 0
                     else:
-                        mus[nodes1, nodes2, relation] = torch.exp(-torch.square(torch.cdist(new_clusters_subject[nodes1, relation, :].unsqueeze(0), new_clusters_object[nodes2, relation, :].unsqueeze(0), p=2)))
+                        mu_dif[cluster_id1, cluster_id2, relation] = torch.exp(-torch.square(torch.cdist(mu_subject[cluster_id1, relation, :].unsqueeze(0), mu_object[cluster_id2, relation, :].unsqueeze(0), p=2)))
 
-        # Calculate the outer cluster full term 
         outter_cluster = 0      
-        for cluster1,nodes1 in enumerate(nodes_per_cluster):
-            for cluster2,nodes2 in enumerate(nodes_per_cluster):
+        for cluster_id1, nodes1 in enumerate(nodes_per_cluster):
+            for cluster_id2, nodes2 in enumerate(nodes_per_cluster):
                 if not torch.equal(nodes1, nodes2):
                     for k in range(self.__relations_num):
                         beta_gamma = (self.__beta[nodes1, k][:, None] + self.__gamma[nodes2,k]).view(-1)
-                        muu = mus[cluster1, cluster2, k].repeat(nodes1.shape[0]*nodes2.shape[0])
+                        muu = mu_dif[cluster_id1, cluster_id2, k].repeat(nodes1.shape[0]*nodes2.shape[0])
                         outter_cluster += (muu*torch.exp(beta_gamma)).sum()
         
         loss = (link_term - inner_cluster - outter_cluster)/((self.__nodes_num**2)*self.__relations_num)
@@ -553,7 +556,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             triplets_by_relation.setdefault(i, [(-1, -1)])
 
         for key,value in triplets_by_relation.items():
-            if value[0]!=-1:
+            if value[0][0]!=-1:
                 degrees = torch.bincount(torch.tensor(value).flatten())
                 for count, degree in enumerate(degrees):
                     if degree == 0:
