@@ -174,7 +174,7 @@ def process_train(args):
         # Plot the loss
         rescal.plot(loss, save_path)
         # Save the loss
-        with open(save_path + "loss.pkl", 'wb') as file:
+        with open(save_path + "/loss.pkl", 'wb') as file:
             pickle.dump(loss, file)
         # Save the model
         rescal.save(path=save_path)
@@ -357,7 +357,7 @@ def process_cv(args):
     loss, _ = rescal.learn()
 
     rescal.plot(loss, args.save_path)
-    with open(args.save_path + "loss.pkl", 'wb') as file:
+    with open(args.save_path + "/loss.pkl", 'wb') as file:
         pickle.dump(loss, file)
             
     # Get the embeddings
@@ -433,7 +433,7 @@ def process_train_test(args):
         loss, _ = rescal.learn()
         if(loss!=-1):
             rescal.plot(loss,args.save_path)
-        with open(args.save_path + "loss.pkl", 'wb') as file:
+        with open(args.save_path + "/loss.pkl", 'wb') as file:
             pickle.dump(loss, file)
                 
         # Get the embeddings
