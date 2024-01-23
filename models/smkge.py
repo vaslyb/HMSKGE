@@ -137,9 +137,10 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                beta = beta.unsqueeze(2)
-                gamma = gamma.unsqueeze(2)
-                eta = eta + beta + gamma
+                beta = beta.unsqueeze(0)
+                gamma = gamma.unsqueeze(1)
+                eta = eta + (beta + gamma).permute(1,2,0)
+
                 
             # log(1+exp(eRe^T))) with constraint 20
             log_eta = torch.nn.Softplus()(eta)             
@@ -205,9 +206,9 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                beta = beta.unsqueeze(2)
-                gamma = gamma.unsqueeze(2)
-                eta = eta + beta + gamma
+                beta = beta.unsqueeze(0)
+                gamma = gamma.unsqueeze(1)
+                eta = eta + (beta + gamma).permute(1,2,0)
                 
             # A * eRe^T
             first_term = (a*eta).sum()
@@ -264,9 +265,9 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                gamma = gamma.unsqueeze(2)
-                beta = beta.unsqueeze(2)
-                eta = eta + gamma + beta 
+                beta = beta.unsqueeze(0)
+                gamma = gamma.unsqueeze(1)
+                eta = eta + (beta + gamma).permute(1,2,0)
             # A * eRe^T
             a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size, self.__relations_num, self.__batch_size]).to_dense()
             first_term = (a*eta).sum() 
@@ -341,9 +342,9 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                gamma = gamma.unsqueeze(2)
-                beta = beta.unsqueeze(2) 
-                eta = torch.exp(eta + gamma + beta)  
+                beta = beta.unsqueeze(0)
+                gamma = gamma.unsqueeze(1)
+                eta = eta + (beta + gamma).permute(1,2,0)
             inner_cluster += (torch.exp(eta)).sum()  
                    
         embed_size = self.__z.shape[1]
