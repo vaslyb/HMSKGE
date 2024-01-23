@@ -14,7 +14,7 @@ class KMeans:
         self.__z = z
         self.__clusters_num = clusters_num
         # Get the number of elements and the dimension of the embedding
-        self.__nodes_num = z.shape[0]
+        self.__nodes_num = torch.tensor(z.shape[0])
         self.__dim = z.shape[1]
 
         # Set the tolerance and the maximum number of iterations
@@ -31,22 +31,35 @@ class KMeans:
         # Set the cluster assignments and centroids
         self.__r = r if r is not None else torch.zeros(z.shape[0], dtype=torch.long, device=device)
         self.__centroids = centroids
+        # Initialize the centroids by randomly selecting k elements from the data
         if self.__centroids is None:
-            z_min, z_max = torch.min(self.__z, dim=0, keepdim=False)[0], torch.max(self.__z, dim=0, keepdim=False)[0]
-            self.__centroids = z_min + (z_max - z_min) * torch.rand((clusters_num, self.__dim), device=device)
-        # Run the model
+            self.__initiate_centroids()
+       # Run the model
         self.__run()
-
+    
+    def __initiate_centroids(self):
+        with torch.no_grad():
+            z_min, z_max = torch.min(self.__z, dim=0, keepdim=False)[0], torch.max(self.__z, dim=0, keepdim=False)[0]
+            self.__centroids = z_min + (z_max - z_min) * torch.rand((self.__clusters_num, self.__dim), device=self.__device)
+            new_r = torch.cdist(self.__z, self.__centroids).argmin(dim=1)
+            clusters = torch.unique(new_r, sorted=True, return_counts=True)
+            if(clusters[1][0].item() < torch.log(self.__nodes_num).item()):
+                self.__initiate_centroids()
+            
     def __run(self):
 
         for iter_id in range(self.__iter_num):
 
-            new_r = self.__update_assignments(centroids=self.__centroids)
+
+
+            new_r = self.__update_assignments()
             new_centroids = self.__update_centroids(r=new_r)
 
-            # Check if the algorithm has converged
-            if torch.dist(self.__centroids, new_centroids, p=2)**2 < self.__tol:
-                break
+            # Check if the algorithm has converged or a cluster has small number of nodes
+            with torch.no_grad():
+                clusters = torch.unique(new_r, sorted=True, return_counts=True)
+                if (torch.dist(self.__centroids, new_centroids, p=2)**2 < self.__tol) or (clusters[1][0].item() < torch.log(self.__nodes_num).item()):
+                    break
 
             # Update the centroids and the cluster assignments
             self.__centroids = new_centroids
@@ -68,12 +81,13 @@ class KMeans:
                 cluster0[i] = clusters[0][count]
                 cluster1[i] = clusters[1][count]
                 count += 1
-        new_centroids /= (cluster1+ _EPS).unsqueeze(-1)
-
+        with torch.no_grad():
+            new_centroids /= (cluster1+ _EPS).unsqueeze(-1)
         return new_centroids
 
-    def __update_assignments(self, centroids):
-        new_r = torch.cdist(self.__z, centroids).argmin(dim=1)
+    def __update_assignments(self):
+        with torch.no_grad():
+            new_r = torch.cdist(self.__z, self.__centroids).argmin(dim=1)
         return new_r
 
     def get_assignments(self):
@@ -172,7 +186,7 @@ if __name__ == '__main__':
     x = torch.vstack((
         torch.randn(100, 2), 1.2*torch.randn(100, 2) + torch.tensor([-2, 5]), torch.randn(100, 2) + torch.tensor([-2, -5]),
     ))
-    km = EuclideanKMeans(z=x, clusters_num=3, seed=10112)
+    km = KMeans(z=x, clusters_num=3, seed=10112)
     assignments = km.get_assignments()
     centroids = km.get_centroids()
 

@@ -4,6 +4,7 @@ import time
 import os
 import plotly.graph_objects as go
 from models.kmeans import *
+import matplotlib.pyplot as plt
 
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
@@ -50,6 +51,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__learning_rate = lr
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
+        self.__centroids = None
 
     def __initialize_embeddings(self, init):
 
@@ -135,8 +137,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                beta = beta.view(beta.shape[0], beta.shape[1], 1)
-                gamma = gamma.view(1,gamma.shape[1],gamma.shape[0])
+                beta = beta.unsqueeze(2)
+                gamma = gamma.unsqueeze(2)
                 eta = eta + beta + gamma
                 
             # log(1+exp(eRe^T))) with constraint 20
@@ -182,7 +184,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             else:
                 second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()           
-
+ 
             loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
             
         return loss
@@ -203,8 +205,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                beta = beta.view(beta.shape[0], beta.shape[1], 1)
-                gamma = gamma.view(1, gamma.shape[1], gamma.shape[0])
+                beta = beta.unsqueeze(2)
+                gamma = gamma.unsqueeze(2)
                 eta = eta + beta + gamma
                 
             # A * eRe^T
@@ -262,8 +264,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                gamma = gamma.view(1, gamma.shape[1],gamma.shape[0])
-                beta = beta.view(beta.shape[0], beta.shape[1], 1)    
+                gamma = gamma.unsqueeze(2)
+                beta = beta.unsqueeze(2)
                 eta = eta + gamma + beta 
             # A * eRe^T
             a = torch.sparse_coo_tensor(edges, weights, [self.__batch_size, self.__relations_num, self.__batch_size]).to_dense()
@@ -307,7 +309,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum()  
             loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
-            
+
         return loss
     
     # Implementation of smkge
@@ -339,27 +341,39 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                gamma = gamma.view(1, gamma.shape[1],gamma.shape[0])
-                beta = beta.view(beta.shape[0], beta.shape[1], 1)    
+                gamma = gamma.unsqueeze(2)
+                beta = beta.unsqueeze(2) 
                 eta = torch.exp(eta + gamma + beta)  
-            inner_cluster += (eta).sum()  
+            inner_cluster += (torch.exp(eta)).sum()  
                    
         embed_size = self.__z.shape[1]
         
         # Calculate the outer cluster full term 
         
         # Calculate the distances between mupik -mupjk
-        clusters_num = len(self.__clusters)
+        clusters_num = len(self.__centroids)
         mu_subject = torch.zeros((clusters_num, self.__relations_num, embed_size))
         mu_object = torch.zeros((clusters_num, self.__relations_num, embed_size))
-        for cluster_id, cluster in enumerate(self.__clusters):
+        for cluster_id, cluster in enumerate(self.__centroids):
             for r_id in range(self.__relations_num):
                 r_embed = cluster[r_id::self.__relations_num]
                 r_embed1, r_embed2 = torch.chunk(r_embed, 2, dim=0)
-                print(mu_subject[cluster_id, r_id, :],r_embed1)
                 mu_subject[cluster_id, r_id, :] += r_embed1
                 mu_object[cluster_id, r_id, :] += r_embed2
                 
+        # Visualisation
+        visualize_rel1 = self.__centroids[:, 0::self.__relations_num].chunk(2, dim=1)[0].detach().numpy()
+        
+        zv = torch.matmul(self.__z, self.__V)
+        zv =  torch.cat(tuple(zv[i, :, :] for i in range(zv.size(0))), dim=1)
+        zv1 = zv[:,0::self.__relations_num].detach().numpy()
+        assignments = self.__assignements
+        plt.figure()
+        for k in range(clusters_num):
+            plt.scatter(zv1[assignments == k, 0], zv1[assignments == k, 1], c=f'C{k}', s=10)
+        plt.plot(visualize_rel1[:, 0], visualize_rel1[:, 1], 'kx', markersize=10)
+        plt.show()
+      
         mu_dif = torch.zeros(clusters_num, clusters_num, self.__relations_num)
         for cluster_id1 in range(clusters_num):
             for  cluster_id2 in range(clusters_num):
@@ -372,12 +386,14 @@ class RESCAL_SMKGE(torch.nn.Module):
         outter_cluster = 0      
         for cluster_id1, nodes1 in enumerate(nodes_per_cluster):
             for cluster_id2, nodes2 in enumerate(nodes_per_cluster):
-                if not torch.equal(nodes1, nodes2):
+                if cluster_id1 != cluster_id2:
                     for k in range(self.__relations_num):
                         beta_gamma = (self.__beta[nodes1, k][:, None] + self.__gamma[nodes2,k]).view(-1)
                         muu = mu_dif[cluster_id1, cluster_id2, k].repeat(nodes1.shape[0]*nodes2.shape[0])
                         outter_cluster += (muu*torch.exp(beta_gamma)).sum()
-        
+                        if(outter_cluster==0):
+                            print("muu", muu, "beta_gamma", beta_gamma)
+
         loss = (link_term - inner_cluster - outter_cluster)/((self.__nodes_num**2)*self.__relations_num)
         return loss
     
@@ -389,7 +405,8 @@ class RESCAL_SMKGE(torch.nn.Module):
 
         for epoch in range(self.__epoch_num):
             if(self.__likelihood_type=="smkge"):
-                self.__assignements, self.__clusters = self.__calculate_clusters()    
+                self.__assignements, centroids = self.__calculate_clusters() 
+                self.__centroids = centroids
             epoch_loss = float(self.__train_one_epoch(current_epoch=epoch))
             loss.append(epoch_loss)
 
@@ -586,7 +603,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
         return sampled_edges
     
-    # Calculating the clusters of embeddings z that have 
+    # Calculating the clusters of embeddings cat(zv,zq) that have 
     def __calculate_clusters(self, z=None, clusters_num = None):
         if (clusters_num==None):
             clusters_num = self.__cluster_num
@@ -596,7 +613,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             zv =  torch.cat(tuple(zv[i, :, :] for i in range(zv.size(0))), dim=1)
             zq =  torch.cat(tuple(zq[i, :, :] for i in range(zq.size(0))), dim=1) 
             z = torch.cat((zv, zq), dim=1) # (nodes, 2*relations*dim)
-        km = KMeans(z, clusters_num = clusters_num, seed = self.__seed + 2)        
+        km = KMeans(z, clusters_num = clusters_num, seed = self.__seed + 2, centroids = self.__centroids) 
+               
         return km.get_assignments(), km.get_centroids()
   
     def __group_nodes(self, nodes):
