@@ -43,22 +43,22 @@ class KMeans:
             self.__centroids = z_min + (z_max - z_min) * torch.rand((self.__clusters_num, self.__dim), device=self.__device)
             new_r = torch.cdist(self.__z, self.__centroids).argmin(dim=1)
             clusters = torch.unique(new_r, sorted=True, return_counts=True)
-            if(clusters[1][0].item() < torch.log(self.__nodes_num).item()):
+            if(clusters[1][0].item() < torch.log(self.__nodes_num).item() or len(clusters[0]) < self.__clusters_num):
                 self.__initiate_centroids()
             
     def __run(self):
 
-        for iter_id in range(self.__iter_num):
-
-
+        for _ in range(self.__iter_num):
 
             new_r = self.__update_assignments()
+            clusters = torch.unique(new_r, sorted=True, return_counts=True)
+            if((clusters[1][0].item() < torch.log(self.__nodes_num).item()) or (len(clusters[0]) < self.__clusters_num)):
+                break
             new_centroids = self.__update_centroids(r=new_r)
 
             # Check if the algorithm has converged or a cluster has small number of nodes
             with torch.no_grad():
-                clusters = torch.unique(new_r, sorted=True, return_counts=True)
-                if (torch.dist(self.__centroids, new_centroids, p=2)**2 < self.__tol) or (clusters[1][0].item() < torch.log(self.__nodes_num).item()):
+                if (torch.dist(self.__centroids, new_centroids, p=2)**2 < self.__tol):
                     break
 
             # Update the centroids and the cluster assignments
@@ -70,19 +70,8 @@ class KMeans:
         new_centroids = torch.zeros_like(self.__centroids)
         new_centroids.index_add_(0, index=r, source=self.__z)
         clusters = torch.unique(r, sorted=True, return_counts=True)
-        cluster0 = torch.zeros(self.__clusters_num)
-        cluster1 = torch.zeros(self.__clusters_num)
-        count = 0
-        for i in range(self.__clusters_num):
-            if i not in clusters[0]:
-                cluster0[i] = i
-                cluster1[i] = 0
-            else:
-                cluster0[i] = clusters[0][count]
-                cluster1[i] = clusters[1][count]
-                count += 1
         with torch.no_grad():
-            new_centroids /= (cluster1+ _EPS).unsqueeze(-1)
+            new_centroids /= (clusters[1]+ _EPS).unsqueeze(-1)
         return new_centroids
 
     def __update_assignments(self):

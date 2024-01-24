@@ -286,9 +286,11 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta[edges[0], edges[1]]
                 gamma = self.__gamma[edges[2], edges[1]]
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1))) + gamma + beta 
+                print(torch.matmul(z_t.unsqueeze(1),q).shape)
+
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma + beta 
             else:
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1)))
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1)))
 
  
             # exp(-1/2*||vz-qz_t||^2)
@@ -304,11 +306,15 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta[samples[0], samples[1]]
                 gamma = self.__gamma[samples[2], samples[1]]
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1))) + gamma + beta
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma + beta
             else:
-                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1)))
+                eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1)))
 
-            second_term = (torch.exp(eta) * self.__weights_per_sample).sum()  
+            second_term = (torch.exp(eta) * self.__weights_per_sample).sum() 
+            # Visualisation
+            # plt.figure()
+            # plt.scatter(self.__z.detach().numpy()[:, 0], self.__z.detach().numpy()[:, 1], c=f'C2', s=10)
+            # plt.show()
             loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
 
         return loss
@@ -324,9 +330,9 @@ class RESCAL_SMKGE(torch.nn.Module):
         if(self.__random_effect):
             beta = self.__beta[edges[0], edges[1]]
             gamma = self.__gamma[edges[2], edges[1]]
-            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1))) + gamma + beta 
+            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma + beta 
         else:
-            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1)))
+            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1)))
         
         link_term = eta.sum()
 
@@ -362,17 +368,18 @@ class RESCAL_SMKGE(torch.nn.Module):
                 mu_object[cluster_id, r_id, :] += r_embed2
                 
         # Visualisation
-        # visualize_rel1 = self.__centroids[:, 0::self.__relations_num].chunk(2, dim=1)[0].detach().numpy()
+        visualize_rel1 = self.__centroids[:, 0::self.__relations_num].chunk(2, dim=1)[0].detach().numpy()
         
-        # zv = torch.matmul(self.__z, self.__V)
-        # zv =  torch.cat(tuple(zv[i, :, :] for i in range(zv.size(0))), dim=1)
-        # zv1 = zv[:,0::self.__relations_num].detach().numpy()
-        # assignments = self.__assignements
-        # plt.figure()
-        # for k in range(clusters_num):
-        #     plt.scatter(zv1[assignments == k, 0], zv1[assignments == k, 1], c=f'C{k}', s=10)
-        # plt.plot(visualize_rel1[:, 0], visualize_rel1[:, 1], 'kx', markersize=10)
-        # plt.show()
+        zv = torch.matmul(self.__z, self.__V)
+        zv =  torch.cat(tuple(zv[i, :, :] for i in range(zv.size(0))), dim=1)
+        zv1 = zv[:,0::self.__relations_num].detach().numpy()
+        assignments = self.__assignements
+        print(assignments )
+        plt.figure()
+        for k in range(clusters_num):
+            plt.scatter(zv1[assignments == k, 0], zv1[assignments == k, 1], c=f'C{k}', s=10)
+        plt.plot(visualize_rel1[:, 0], visualize_rel1[:, 1], 'kx', markersize=10)
+        plt.show()
       
         mu_dif = torch.zeros(clusters_num, clusters_num, self.__relations_num)
         for cluster_id1 in range(clusters_num):
@@ -381,19 +388,22 @@ class RESCAL_SMKGE(torch.nn.Module):
                     if(cluster_id1 == cluster_id2):
                         mu_dif[cluster_id1, cluster_id2, relation] = 0
                     else:
-                        print(torch.norm(mu_subject[cluster_id1, relation, :].unsqueeze(0) - mu_object[cluster_id2, relation, :].unsqueeze(0), p=2).shape)
-                        mu_dif[cluster_id1, cluster_id2, relation] = torch.exp(-torch.square(torch.norm(mu_subject[cluster_id1, relation, :].unsqueeze(0) - mu_object[cluster_id2, relation, :].unsqueeze(0), p=2)))
+                        mu_dif[cluster_id1, cluster_id2, relation] = torch.exp(-torch.square(torch.norm(mu_subject[cluster_id1, relation, :] - mu_object[cluster_id2, relation, :], p=2)))
 
         outter_cluster = 0      
         for cluster_id1, nodes1 in enumerate(nodes_per_cluster):
             for cluster_id2, nodes2 in enumerate(nodes_per_cluster):
                 if cluster_id1 != cluster_id2:
+                    beta = self.__beta if nodes1 is None else torch.index_select(self.__beta, index=nodes1, dim=0)
+                    gamma = self.__gamma if nodes2 is None else torch.index_select(self.__gamma, index=nodes2, dim=0)
+                    beta_gamma = torch.exp((beta[:,None,:]+gamma[None,:,:]))
                     for k in range(self.__relations_num):
-                        beta_gamma = (self.__beta[nodes1, k][:, None] + self.__gamma[nodes2,k]).view(-1)
+                        # beta_gamma = (self.__beta[nodes1, k] + self.__gamma[nodes2,k]).view(-1)
+                        beta_gamma_k = beta_gamma[:,:,k].flatten()
                         muu = mu_dif[cluster_id1, cluster_id2, k].repeat(nodes1.shape[0]*nodes2.shape[0])
-                        outter_cluster += (muu*torch.exp(beta_gamma)).sum()
-                        if(outter_cluster==0):
-                            print("muu", muu, "beta_gamma", beta_gamma)
+                        outter_cluster += (muu*beta_gamma_k).sum()
+                        # if(outter_cluster==0):
+                            # print("muu", muu, "beta_gamma", beta_gamma)
 
         loss = (link_term - inner_cluster - outter_cluster)/((self.__nodes_num**2)*self.__relations_num)
         return loss
