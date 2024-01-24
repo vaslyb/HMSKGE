@@ -260,7 +260,8 @@ class RESCAL_SMKGE(torch.nn.Module):
             z = self.__z if nodes is None else torch.index_select(self.__z, index=nodes, dim=0)   
             zv = torch.matmul(z, self.__V)
             zq = torch.matmul(z, self.__Q)
-            eta = - (1/2) * (torch.square(torch.norm((zv[:, :, None, :] - zq[:,None,:,:]), p=2, dim=0))).permute(1,2,0)
+            eta = (- (1/2) * (torch.square(torch.norm(zv[:,:,None,:] - zq[:,None,:,:], p=2, dim=3)))).permute(1,0,2)
+
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
@@ -318,14 +319,14 @@ class RESCAL_SMKGE(torch.nn.Module):
         # Calculate the link term 
         z = torch.index_select(self.__z, 0, edges[0])
         z_t = torch.index_select(self.__z, 0, edges[2])
-        q = torch.index_select(self.__Q, 2, edges[1])
-        v = torch.index_select(self.__V, 2, edges[1])
+        q = torch.index_select(self.__Q, 0, edges[1])
+        v = torch.index_select(self.__V, 0, edges[1])
         if(self.__random_effect):
             beta = self.__beta[edges[0], edges[1]]
             gamma = self.__gamma[edges[2], edges[1]]
-            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1))) + gamma + beta 
+            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1))) + gamma + beta 
         else:
-            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(v.permute(2, 0, 1),z.unsqueeze(-1)).squeeze(-1) - torch.matmul(q.permute(2, 0, 1),z_t.unsqueeze(-1)).squeeze(-1), p=2, dim=1)))
+            eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze()-torch.matmul(z_t.unsqueeze(1),q).squeeze(), p=2,dim=1)))
         
         link_term = eta.sum()
 
@@ -337,7 +338,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             z = torch.index_select(self.__z, 0, nodes)
             zv = torch.matmul(z, self.__V)
             zq = torch.matmul(z, self.__Q)
-            eta = - (1/2) * (torch.square(torch.norm((zv[:, :, None, :] - zq[:,None,:,:]), p=2, dim=0))).permute(1,2,0)
+            eta = (- (1/2) * (torch.square(torch.norm(zv[:,:,None,:] - zq[:,None,:,:], p=2, dim=3)))).permute(1,0,2)
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
@@ -380,7 +381,8 @@ class RESCAL_SMKGE(torch.nn.Module):
                     if(cluster_id1 == cluster_id2):
                         mu_dif[cluster_id1, cluster_id2, relation] = 0
                     else:
-                        mu_dif[cluster_id1, cluster_id2, relation] = torch.exp(-torch.square(torch.cdist(mu_subject[cluster_id1, relation, :].unsqueeze(0), mu_object[cluster_id2, relation, :].unsqueeze(0), p=2)))
+                        print(torch.norm(mu_subject[cluster_id1, relation, :].unsqueeze(0) - mu_object[cluster_id2, relation, :].unsqueeze(0), p=2).shape)
+                        mu_dif[cluster_id1, cluster_id2, relation] = torch.exp(-torch.square(torch.norm(mu_subject[cluster_id1, relation, :].unsqueeze(0) - mu_object[cluster_id2, relation, :].unsqueeze(0), p=2)))
 
         outter_cluster = 0      
         for cluster_id1, nodes1 in enumerate(nodes_per_cluster):
