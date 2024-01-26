@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
                  device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,
-                 init_path = None, strategy = "case_control", seed = 44, cluster = None):
+                 init_path = None, strategy = "case_control", seed = 44, cluster = None, patience = 20):
         
         super(RESCAL_SMKGE, self).__init__()
         torch.cuda.manual_seed_all(seed)
@@ -52,6 +52,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.__loss = []
         self.__centroids = None
+        self.__patience = patience
 
     def __initialize_embeddings(self, init):
 
@@ -286,7 +287,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta[edges[0], edges[1]]
                 gamma = self.__gamma[edges[2], edges[1]]
-                print(torch.matmul(z_t.unsqueeze(1),q).shape)
 
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma + beta 
             else:
@@ -312,9 +312,9 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             second_term = (torch.exp(eta) * self.__weights_per_sample).sum() 
             # Visualisation
-            # plt.figure()
-            # plt.scatter(self.__z.detach().numpy()[:, 0], self.__z.detach().numpy()[:, 1], c=f'C2', s=10)
-            # plt.show()
+            plt.figure()
+            plt.scatter(self.__z.detach().numpy()[:, 0], self.__z.detach().numpy()[:, 1], c=f'C2', s=10)
+            plt.show()
             loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
 
         return loss
@@ -374,7 +374,6 @@ class RESCAL_SMKGE(torch.nn.Module):
         zv =  torch.cat(tuple(zv[i, :, :] for i in range(zv.size(0))), dim=1)
         zv1 = zv[:,0::self.__relations_num].detach().numpy()
         assignments = self.__assignements
-        print(assignments )
         plt.figure()
         for k in range(clusters_num):
             plt.scatter(zv1[assignments == k, 0], zv1[assignments == k, 1], c=f'C{k}', s=10)
@@ -411,7 +410,12 @@ class RESCAL_SMKGE(torch.nn.Module):
     def learn(self):
 
         loss = list()
-        if(self.__strategy=="case_control" and not self.__likelihood_type=="smkge"):
+        
+        # Early stopping
+        best_loss = float('inf')
+        patience = 20
+         
+        if(self.__strategy=="case_control"):
             self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.__count_weigths()
 
         for epoch in range(self.__epoch_num):
@@ -424,6 +428,16 @@ class RESCAL_SMKGE(torch.nn.Module):
             if not math.isfinite(epoch_loss): 
                 loss, self.__loss = -1, -1
                 break
+            
+            # Early stopping check
+            if epoch_loss < best_loss:
+                best_loss = epoch_loss
+                patience_counter = 0
+            else:
+                patience_counter += 1
+                if patience_counter >= patience:
+                    print(f'Early stopping at epoch {epoch}')
+                    break
 
         return loss, self.__loss
 

@@ -21,19 +21,19 @@ def parse_arguments():
                             formatter_class=RawTextHelpFormatter)
     # General settings
     parser.add_argument(
-        '--likelihood', type=str, required=True, help="The propability function"
+        '--likelihood', type=str, choices=['bernoulli','ldm','smkge','poisson'], required=True, help="The propability function"
     )
     parser.add_argument(
         '--triplet', type=int, default=1, required=False, help="Datatype"
     )
     parser.add_argument(
-        '--init', type=str, default="random", required=False, help="How to initialise your model"
+        '--init', type=str, default="random",choices=['random','eigenvectors','normalized','chung_normalized','left_normalized'], required=False, help="How to initialise your model"
     )
     parser.add_argument(
         '--effects', type=bool, default=False, required=False, help="Whether to use random effects or not"
     )
     parser.add_argument(
-        '--strategy', type=str, default="case_control", required=False, help="The strategy of training"
+        '--strategy', type=str, default="full", choices=['case_control','batching','full'], required=False, help="The strategy of training"
     )
     parser.add_argument(
         '--mst', type=int, default=1, required=False, help="If we use minimum spanning tree for calculating the training set"
@@ -50,6 +50,9 @@ def parse_arguments():
     parser.add_argument(
         '--cluster_num', type=int, default=4, required=False, help="The number of clusters for smkge"
     )    
+    parser.add_argument(
+        '--patience', type=int, default=20, required=False, help="Parameter for early stopping"
+    ) 
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
     # Training mode
@@ -166,7 +169,8 @@ def process_train(args):
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num, 
+            patience= args.patience
         )
 
         # Learn the embeddings
@@ -279,6 +283,7 @@ def process_cv(args):
                             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
                             max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
                             init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
+                            , patience= args.patience
                         )
 
                         # Learn the embeddings
@@ -351,6 +356,7 @@ def process_cv(args):
         , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
         max_node=max_node, max_rel=max_relation, init=best_init, random_effects=args.effects,
         init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
+        , patience = args.patience
     )
 
     # Learn the embeddings
@@ -427,6 +433,7 @@ def process_train_test(args):
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
             init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
+            , patience = args.patience
         )
 
         # Learn the embeddings
