@@ -413,7 +413,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         
         # Early stopping
         best_loss = float('inf')
-        patience = 20
+        patience = self.__patience
          
         if(self.__strategy=="case_control"):
             self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.__count_weigths()
