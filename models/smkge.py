@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 class RESCAL_SMKGE(torch.nn.Module):
     def __init__(self,  edges, dim=2, lr=0.1, epoch_num=100, batch_size = 0, spe=1, likelihood = "bernoulli",
                  device=torch.device("cpu"), max_node=None, max_rel=None, init="random",random_effects=False,
-                 init_path = None, strategy = "case_control", seed = 44, cluster = None, patience = 20):
+                 init_path = None, strategy = "case_control", seed = 44, cluster = None, patience = 20, weights = None):
         
         super(RESCAL_SMKGE, self).__init__()
         torch.cuda.manual_seed_all(seed)
@@ -19,7 +19,7 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__strategy = strategy
         self.__random_effect = random_effects
         self.__edges = edges.to(device)
-        self.__weights = torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
+        self.__weights = weights if weights != None else torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         self.__nodes_num = max_node
         self.__relations_num = max_rel
         self.__dim = dim

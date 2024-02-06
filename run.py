@@ -51,7 +51,7 @@ def parse_arguments():
         '--cluster_num', type=int, default=4, required=False, help="The number of clusters for smkge"
     )    
     parser.add_argument(
-        '--patience', type=int, default=20, required=False, help="Parameter for early stopping"
+        '--patience', type=int, default=200, required=False, help="Parameter for early stopping"
     ) 
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
@@ -250,7 +250,7 @@ def process_cv(args):
     batch_size = args.batch_size
     lr = args.lr
     # Make the train-test split based on minimum spanning tree or certain split in the dataset
-    max_node, max_relation, edges_train, edges_test = split_data(args)
+    max_node, max_relation, edges_train, edges_test,_,_ = split_data(args)
     
     fold_size = int(len(edges_train[0])/args.num_folds)
     splits = list()
@@ -416,7 +416,7 @@ def process_train_test(args):
     batch_size = args.batch_size
     lr = args.lr
 
-    max_node, max_relation, edges_train, edges_test = split_data(args)
+    max_node, max_relation, edges_train, edges_test, weight_train, weight_test = split_data(args)
     if(args.likelihood == "als"):
 
         T = transform_data_to_list(edges_train, max_node, max_relation)
@@ -433,7 +433,7 @@ def process_train_test(args):
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
             init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
-            , patience = args.patience
+            , patience = args.patience, weights=weight_train
         )
 
         # Learn the embeddings
@@ -545,8 +545,8 @@ def split_data(args):
     # or if there is a certain split in the dataset
     # we use it
     
-    edges_train, _ = graph_to_list(args, args.dataset+"/train.edgelist")
-    edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
+    edges_train, weigths_train = graph_to_list(args, args.dataset+"/train.edgelist")
+    edges_test, weights_test = graph_to_list(args, args.dataset+"/test.edgelist")
         
     edges = torch.cat((edges_train,edges_test),1).T
     
@@ -558,7 +558,7 @@ def split_data(args):
     max_relation = torch.max(edges[1])+1
     # If using proccess_train_test as evaluation
     if(args.eval>0):
-        edges, _ = graph_to_list(args, args.dataset+"/train.edgelist")
+        edges, weights = graph_to_list(args, args.dataset+"/train.edgelist")
         threshold = int(len(edges[0])* args.eval)
         edges_train = edges[:, :threshold]
         edges_test = edges[:, threshold:]
@@ -611,7 +611,7 @@ def split_data(args):
             edges_train = edges_solid
             edges_test = edges_fluid
             
-    return max_node, max_relation, edges_train, edges_test
+    return max_node, max_relation, edges_train, edges_test, weigths_train, weights_test
 
 def remap_keys(mapping):
     return [{'key':k, 'value': v} for k, v in mapping.items()]
