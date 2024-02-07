@@ -19,7 +19,8 @@ class RESCAL_SMKGE(torch.nn.Module):
         self.__strategy = strategy
         self.__random_effect = random_effects
         self.__edges = edges.to(device)
-        self.__weights = weights if weights != None else torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
+        
+        self.__weights = weights if weights.numel() != 0 else torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         self.__nodes_num = max_node
         self.__relations_num = max_rel
         self.__dim = dim
