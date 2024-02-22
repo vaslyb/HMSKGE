@@ -21,7 +21,7 @@ def parse_arguments():
                             formatter_class=RawTextHelpFormatter)
     # General settings
     parser.add_argument(
-        '--likelihood', type=str, choices=['bernoulli','ldm','smkge','poisson'], required=True, help="The propability function"
+        '--likelihood', type=str, choices=['bernoulli','ldm','poisson'], required=True, help="The propability function"
     )
     parser.add_argument(
         '--triplet', type=int, default=1, required=False, help="Datatype"

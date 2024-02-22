@@ -107,8 +107,10 @@ class LinkPrediction(GraphBase):
         rank1 = list()
         rank2 = list()
         size = embedding_entity.shape[0]
+
         for sample in pos_test_samples:    
-            
+            pos_test_subject = pos_test_samples.t()[0].remove(sample[0])
+            pos_test_object = pos_test_samples.t()[2].remove(sample[2])           
             if(beta!=None):
                 entity = size*[sample[0]]
                 relation = size*[sample[1]]
@@ -156,7 +158,14 @@ class LinkPrediction(GraphBase):
                     val2 = -(1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma2 + beta2
                 else:
                     val2 = -(1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1)))
-                    
+            # Filter triplets
+            mask = torch.ones_like(val1, dtype=torch.bool)
+            mask[pos_test_object] = False
+            val1 = val1[mask]   
+            mask = torch.ones_like(val2, dtype=torch.bool)
+            mask[pos_test_subject] = False
+            val2 = val2[mask]   
+                             
             # Calculate the ranks for (i,k,*) and for (*,k,j)
             rank1.append(int(torch.where(torch.argsort(val1, descending=True) == sample[2])[0][0] + 1))
             rank2.append(int(torch.where(torch.argsort(val2, descending=True) == sample[0])[0][0] + 1))
