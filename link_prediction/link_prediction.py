@@ -107,10 +107,9 @@ class LinkPrediction(GraphBase):
         rank1 = list()
         rank2 = list()
         size = embedding_entity.shape[0]
-
         for sample in pos_test_samples:    
-            pos_test_subject = pos_test_samples.t()[0].remove(sample[0])
-            pos_test_object = pos_test_samples.t()[2].remove(sample[2])           
+            pos_test_subject = [x[0] for x in pos_test_samples if x[1]==sample[1] and x[2] == sample[2] and x[0]!=sample[0]]
+            pos_test_object = [x[2] for x in pos_test_samples if x[0]==sample[0] and x[1] == sample[1] and x[2]!=sample[2]]
             if(beta!=None):
                 entity = size*[sample[0]]
                 relation = size*[sample[1]]
@@ -158,17 +157,23 @@ class LinkPrediction(GraphBase):
                     val2 = -(1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma2 + beta2
                 else:
                     val2 = -(1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1)))
+            
             # Filter triplets
-            mask = torch.ones_like(val1, dtype=torch.bool)
-            mask[pos_test_object] = False
-            val1 = val1[mask]   
-            mask = torch.ones_like(val2, dtype=torch.bool)
-            mask[pos_test_subject] = False
-            val2 = val2[mask]   
-                             
+            mask1 = torch.ones_like(val1, dtype=torch.bool)
+            mask1[pos_test_object] = False
+            val1 = val1[mask1]
+            mask2 = torch.ones_like(val2, dtype=torch.bool)
+            mask2[pos_test_subject] = False
+            val2 = val2[mask2]
+            count_list_sample2 = [x for x in pos_test_object if x < sample[2]]
+            count_below_sample2 = 0 if count_list_sample2==False else len(count_list_sample2)
+            count_list_sample0 = [x for x in pos_test_subject if x < sample[0]]
+            count_below_sample0 = 0 if count_list_sample0==False else len(count_list_sample0)
+            sample2, sample0 = sample[2] - count_below_sample2, sample[0] - count_below_sample0
+            
             # Calculate the ranks for (i,k,*) and for (*,k,j)
-            rank1.append(int(torch.where(torch.argsort(val1, descending=True) == sample[2])[0][0] + 1))
-            rank2.append(int(torch.where(torch.argsort(val2, descending=True) == sample[0])[0][0] + 1))
+            rank1.append(int(torch.where(torch.argsort(val1, descending=True) == sample2)[0][0] + 1))
+            rank2.append(int(torch.where(torch.argsort(val2, descending=True) == sample0)[0][0] + 1))
             
         rank1_tensor = torch.tensor(rank1, dtype=torch.float32)
         rank2_tensor = torch.tensor(rank2, dtype=torch.float32)
