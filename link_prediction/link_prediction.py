@@ -101,15 +101,16 @@ class LinkPrediction(GraphBase):
             test_samples, test_labels = temp['test']['edges'], temp['test']['labels']
             return test_samples, test_labels
     
-    def metrics_rank(self, test_samples, test_labels, embedding_entity, embedding_relation = None, embedding_V = None, embedding_Q = None, beta = None, gamma = None):
+    def metrics_rank(self, train_samples, train_labels, test_samples, test_labels, embedding_entity, embedding_relation = None, embedding_V = None, embedding_Q = None, beta = None, gamma = None):
         # Calculate the metrics of our model 
         pos_test_samples = [test_samples[i] for i in range(len(test_labels)) if test_labels[i]==True] 
+        pos_train_samples = [train_samples[i] for i in range(len(train_labels)) if train_labels[i]==True]
         rank1 = list()
         rank2 = list()
         size = embedding_entity.shape[0]
         for sample in pos_test_samples:    
-            pos_test_subject = [x[0] for x in pos_test_samples if x[1]==sample[1] and x[2] == sample[2] and x[0]!=sample[0]]
-            pos_test_object = [x[2] for x in pos_test_samples if x[0]==sample[0] and x[1] == sample[1] and x[2]!=sample[2]]
+            pos_train_subject = [x[0] for x in pos_train_samples if x[1]==sample[1] and x[2] == sample[2] and x[0]!=sample[0]]
+            pos_train_object = [x[2] for x in pos_train_samples if x[0]==sample[0] and x[1] == sample[1] and x[2]!=sample[2]]
             if(beta!=None):
                 entity = size*[sample[0]]
                 relation = size*[sample[1]]
@@ -160,14 +161,14 @@ class LinkPrediction(GraphBase):
             
             # Filter triplets
             mask1 = torch.ones_like(val1, dtype=torch.bool)
-            mask1[pos_test_object] = False
+            mask1[pos_train_object] = False
             val1 = val1[mask1]
             mask2 = torch.ones_like(val2, dtype=torch.bool)
-            mask2[pos_test_subject] = False
+            mask2[pos_train_subject] = False
             val2 = val2[mask2]
-            count_list_sample2 = [x for x in pos_test_object if x < sample[2]]
+            count_list_sample2 = [x for x in pos_train_object if x < sample[2]]
             count_below_sample2 = 0 if count_list_sample2==False else len(count_list_sample2)
-            count_list_sample0 = [x for x in pos_test_subject if x < sample[0]]
+            count_list_sample0 = [x for x in pos_train_subject if x < sample[0]]
             count_below_sample0 = 0 if count_list_sample0==False else len(count_list_sample0)
             sample2, sample0 = sample[2] - count_below_sample2, sample[0] - count_below_sample0
             
@@ -230,6 +231,8 @@ class LinkPrediction(GraphBase):
                     )
             # Calculate the metrics of our model
             mr,mrr,hits1,hits3,hits10 = self.metrics_rank(
+                train_samples,
+                train_labels,
                 test_samples, 
                 test_labels,
                 embedding_entity = embedding_entity,
