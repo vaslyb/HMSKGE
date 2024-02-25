@@ -231,10 +231,10 @@ class LinkPrediction(GraphBase):
                     )
             # Calculate the metrics of our model
             mr,mrr,hits1,hits3,hits10 = self.metrics_rank(
-                train_samples,
-                train_labels,
-                test_samples, 
-                test_labels,
+                train_samples = train_samples,
+                train_labels = train_labels,
+                test_samples = test_samples, 
+                test_labels = test_labels,
                 embedding_entity = embedding_entity,
                 embedding_relation = embedding_relation,
                 embedding_V = embedding_V,
