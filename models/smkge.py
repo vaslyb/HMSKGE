@@ -156,7 +156,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             # Loss = - (A*h - log(1 + exp(h)))
             loss = (-first_term  + second_term) / ((self.__batch_size**2) * self.__relations_num)
             
-        elif(self.__strategy=="case_control"):
+        else:
             
             # Calculate the first term for links
             e = torch.index_select(self.__e, 0, edges[0])
@@ -277,7 +277,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             
             loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
 
-        elif(self.__strategy=="case_control"):
+        else:
             
             # Calculate the full term for links 
             z = torch.index_select(self.__z, 0, edges[0])
@@ -287,7 +287,6 @@ class RESCAL_SMKGE(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta[edges[0], edges[1]]
                 gamma = self.__gamma[edges[2], edges[1]]
-                print(torch.matmul(z.unsqueeze(1),v).shape)
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma + beta 
             else:
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) 
@@ -312,7 +311,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             # plt.figure()
             # plt.scatter(self.__z.detach().numpy()[:, 0], self.__z.detach().numpy()[:, 1], c=f'C2', s=10)
             # plt.show()
-            # loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
+            loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
 
         return loss
         
@@ -371,7 +370,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             # Get the average epoch loss
             epoch_loss = total_batch_loss / float(self.__steps_per_epoch)
             
-        elif(self.__strategy=="case_control"):
+        else:
             self.__loss.append([])
             epoch_loss =  self.__train_case_control()
             
@@ -527,7 +526,27 @@ class RESCAL_SMKGE(torch.nn.Module):
         return weights_per_sample, nodeid_per_sample, edgeid_per_sample
     
     def __sample_case_control(self):
-        sample_size = len(self.__weights_per_sample)
-        sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
-        sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
+        if(self.__strategy == 'case_control'):
+            sample_size = len(self.__weights_per_sample)
+            sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+            sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
+        elif(self.__strategy == "uniform"):
+            sample_size = self.__edges.size(1)
+            mask = torch.randint(2, (sample_size,), device=self.__device, dtype=torch.int64)
+            object_rand = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+            new_object = object_rand * mask + self.__edges[2] * (1 - mask)
+            subject_rand = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+            new_subject = subject_rand * (1 - mask) + self.__edges[0] * mask
+            sampled_edges = torch.stack((new_subject, self.__edges[1], new_object))
+        elif(self.__strategy == "bernoulli"):
+            sample_size = self.__edges.size(1)
+            sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+            sampled_edges = torch.stack((self.__edges[0], self.__edges[1], sampled_nodes))
+            
+            
+
+            
+            
+            
+            
         return sampled_edges

@@ -145,6 +145,7 @@ class LinkPrediction(GraphBase):
                 q = embedding_Q[sample[1],:,:].unsqueeze(0).repeat(size,1,1)
                 v = embedding_V[sample[1],:,:].unsqueeze(0).repeat(size,1,1)
                 z_t = embedding_entity
+
                 if(beta!=None):
                     val1 = -(1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1))) + gamma1 + beta1
                 else:
