@@ -223,7 +223,7 @@ class RESCAL_SMKGE(torch.nn.Module):
 
             loss = (-first_term + second_term) / ((self.__batch_size**2) * self.__relations_num)
 
-        elif(self.__strategy=="case_control"):
+        else:
             
             # Calculate the first term for links
             e = torch.index_select(self.__e, 0, edges[0])
@@ -549,7 +549,7 @@ class RESCAL_SMKGE(torch.nn.Module):
             new_object = object_rand * mask + self.__edges[2] * (1 - mask)
             subject_rand = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
             new_subject = subject_rand * (1 - mask) + self.__edges[0] * mask
-            sampled_edges = torch.stack((new_subject, self.__edges[1], new_object),dtype=torch.int64)
+            sampled_edges = torch.stack((new_subject, self.__edges[1], new_object))
         elif(self.__strategy == "bernoulli"): #wang2014
             sample_size = self.__edges.size(1)
             relations = torch.unique(self.__edges[1]).tolist()
