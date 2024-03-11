@@ -306,7 +306,10 @@ class RESCAL_SMKGE(torch.nn.Module):
             else:
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1)))
 
-            second_term = (torch.exp(eta) * self.__weights_per_sample).sum() 
+            if(self.__strategy=="case_control"):
+                second_term = (torch.exp(eta) * self.__weights_per_sample).sum() 
+            else:
+                second_term = torch.exp(eta).sum()
             # Visualisation
             # plt.figure()
             # plt.scatter(self.__z.detach().numpy()[:, 0], self.__z.detach().numpy()[:, 1], c=f'C2', s=10)
@@ -530,23 +533,40 @@ class RESCAL_SMKGE(torch.nn.Module):
             sample_size = len(self.__weights_per_sample)
             sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
             sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
-        elif(self.__strategy == "uniform"):
+        elif(self.__strategy == "uniform"): #TransE paper
             sample_size = self.__edges.size(1)
             mask = torch.randint(2, (sample_size,), device=self.__device, dtype=torch.int64)
             object_rand = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
             new_object = object_rand * mask + self.__edges[2] * (1 - mask)
             subject_rand = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
             new_subject = subject_rand * (1 - mask) + self.__edges[0] * mask
-            sampled_edges = torch.stack((new_subject, self.__edges[1], new_object))
-        elif(self.__strategy == "bernoulli"):
+            sampled_edges = torch.stack((new_subject, self.__edges[1], new_object),dtype=torch.int64)
+        elif(self.__strategy == "bernoulli"): #wang2014
             sample_size = self.__edges.size(1)
-            sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
-            sampled_edges = torch.stack((self.__edges[0], self.__edges[1], sampled_nodes))
-            
-            
-
-            
-            
-            
-            
+            relations = torch.unique(self.__edges[1]).tolist()
+            props = list()
+            edges = self.__edges            
+            first_two_rows = list()
+            last_two_rows = list()
+            for idx in range(edges[1].shape[0]):
+                first_two_rows.append((edges[0][idx], edges[1][idx]))
+                last_two_rows.append((edges[1][idx], edges[2][idx]))
+            first_two_rows = torch.tensor(first_two_rows)
+            last_two_rows = torch.tensor(last_two_rows)
+            unique_pairs_first_two, counts_first_two = torch.unique(first_two_rows, dim=0, return_counts=True)
+            unique_values_last_two, counts_last_two = torch.unique(last_two_rows, dim=0, return_counts=True)
+            for i in relations:
+                indexes_tph = torch.tensor([index for index, (first_value, second_value) in enumerate(unique_pairs_first_two) if second_value == i])
+                tph = torch.mean(counts_first_two[indexes_tph].float())
+                indexes_hpt = torch.tensor([index for index, (first_value, second_value) in enumerate(unique_values_last_two) if second_value == i])
+                hpt = torch.mean(counts_last_two[indexes_hpt].float())
+                props.append(hpt/(hpt+tph))
+            props = torch.tensor(props)
+            mask = torch.bernoulli(props[edges[1]])
+            object_rand = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+            new_object = object_rand * mask + edges[2] * (1 - mask)
+            subject_rand = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
+            new_subject = subject_rand * (1 - mask) + self.__edges[0] * mask
+            sampled_edges = torch.stack((new_subject.to(torch.int64), self.__edges[1], new_object.to(torch.int64)))                          
+      
         return sampled_edges
