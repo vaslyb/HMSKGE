@@ -1,1 +1,1 @@
-# Hierarchical Knowledge Graph Embeddings
+# Scalable Hierarchical Knowledge Graph Embeddings
