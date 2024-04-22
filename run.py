@@ -1,6 +1,6 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
-from models.hkge import HKGE
+from models.shkge import SHKGE
 from models.baselines import Baselines
 from link_prediction.link_prediction import *
 import json
@@ -21,7 +21,7 @@ def parse_arguments():
                             formatter_class=RawTextHelpFormatter)
     # General settings
     parser.add_argument(
-        '--likelihood', type=str, choices=['bernoulli','ldm','poisson','hkge'], required=True, help="The propability function"
+        '--likelihood', type=str, choices=['bernoulli','ldm','poisson','shkge'], required=True, help="The propability function"
     )
     parser.add_argument(
         '--triplet', type=int, default=1, required=False, help="Datatype"
@@ -113,7 +113,7 @@ def process_train(args):
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
 
-    if (args.likelihood!='hkge'):
+    if (args.likelihood!='shkge'):
         model = Baselines(
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
@@ -121,7 +121,7 @@ def process_train(args):
             init_path = args.save_path, strategy = args.strategy, seed=args.seed+1   
         )
     else:
-        model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+        model = SHKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
                      edges_train[2],edges_train[1],max_node,
                      latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
                      non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
@@ -226,7 +226,7 @@ def process_cv(args):
                                 
                         print("Fold: ", num_fold)
                         # Initialize the model
-                        if(args.likelihood!='hkge'):
+                        if(args.likelihood!='shkge'):
                             model = Baselines(
                                 edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
                                 , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
@@ -234,7 +234,7 @@ def process_cv(args):
                                 init_path = args.save_path, strategy = args.strategy, seed=args.seed+1   
                             )
                         else:
-                            model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+                            model = SHKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
                                         edges_train[2],edges_train[1],max_node,
                                         latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
                                         non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
@@ -306,7 +306,7 @@ def process_cv(args):
     
     # Run the model with the best hyperparameters
     # Initialize the model
-    if(args.likelihood!='hkge'):
+    if(args.likelihood!='shkge'):
         model = Baselines(
             edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
@@ -314,7 +314,7 @@ def process_cv(args):
             init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
         )
     else:
-        model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+        model = SHKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
                     edges_train[2],edges_train[1],max_node,
                     latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
                     non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
@@ -381,7 +381,7 @@ def process_train_test(args):
 
     max_node, max_relation, edges_train, edges_test, weight_train, weight_test = split_data(args)
     # Initialize the model
-    if(args.likelihood!='hkge'):
+    if(args.likelihood!='shkge'):
         model = Baselines(
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
@@ -389,7 +389,7 @@ def process_train_test(args):
             init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, weights=weight_train
         )
     else:
-        model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+        model = SHKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
                      edges_train[2],edges_train[1],max_node,
                      latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
                      non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
