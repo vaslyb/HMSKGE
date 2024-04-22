@@ -1,7 +1,7 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
-from models.smkge import RESCAL_SMKGE
-from models.rescal import RESCAL_ALS
+from models.hkge import HKGE
+from models.baselines import Baselines
 from link_prediction.link_prediction import *
 import json
 import pickle
@@ -21,7 +21,7 @@ def parse_arguments():
                             formatter_class=RawTextHelpFormatter)
     # General settings
     parser.add_argument(
-        '--likelihood', type=str, choices=['bernoulli','ldm','poisson'], required=True, help="The propability function"
+        '--likelihood', type=str, choices=['bernoulli','ldm','poisson','hkge'], required=True, help="The propability function"
     )
     parser.add_argument(
         '--triplet', type=int, default=1, required=False, help="Datatype"
@@ -33,7 +33,7 @@ def parse_arguments():
         '--effects', type=bool, default=False, required=False, help="Whether to use random effects or not"
     )
     parser.add_argument(
-        '--strategy', type=str, default="full", choices=['case_control','uniform','bernoulli','batching','full'], required=False, help="The strategy of training"
+        '--strategy', type=str, default="case_control", choices=['case_control','uniform','bernoulli','batching','full'], required=False, help="The strategy of training"
     )
     parser.add_argument(
         '--mst', type=int, default=1, required=False, help="If we use minimum spanning tree for calculating the training set"
@@ -46,88 +46,50 @@ def parse_arguments():
     )
     parser.add_argument(
         '--seed', type=int, default=43, required=False, help="Seed for the random processes"
+    )  
+    parser.add_argument(
+        '--RH', type=int, default=25, metavar='N',help='number of epochs to rebuild the hierarchy from scratch (default: 25)')
+
+    parser.add_argument(
+        '--dataset', type=str, required=True, help='Direcotry of the dataset'
     )
     parser.add_argument(
-        '--cluster_num', type=int, default=4, required=False, help="The number of clusters for smkge"
+        '--save_path', type=str, required=True, help='Path to save the model, the embeddings and the plot'
     )    
     parser.add_argument(
-        '--patience', type=int, default=200, required=False, help="Parameter for early stopping"
-    ) 
+        '--dim', type=int, default=2, required=False, help='Dimension size of the embeddings'
+    )
+    parser.add_argument(
+        '--epoch_num', type=int, default=500, required=False, help='Number of epochs'
+    )
+    parser.add_argument(
+        '--spe', type=int, default=10, required=False, help='Number of steps per epoch'
+    )
+    parser.add_argument(
+        '--batch_size', type=int, default=100, required=False, help='Batch size'
+    )
+    parser.add_argument(
+        '--lr', type=float, default=0.1, required=False, help='Learning rate'
+    )
     subparsers = parser.add_subparsers(help='the name of the procedure', dest="procedure")
 
     # Training mode
-
     train_parser = subparsers.add_parser('train')
-
-    train_parser.add_argument(
-        '--dataset', type=str, required=True, help='Direcotry of the dataset'
-    )
-    train_parser.add_argument(
-        '--save_path', type=str, required=True, help='Path to save the model, the embeddings and the plot'
-    ) 
-    train_parser.add_argument(
-        '--dim', type=int, default=2, required=False, help='Dimension size of the embeddings'
-    )
-    train_parser.add_argument(
-        '--epoch_num', type=int, default=500, required=False, help='Number of epochs'
-    )
-    train_parser.add_argument(
-        '--spe', type=int, default=10, required=False, help='Number of steps per epoch'
-    )
-    train_parser.add_argument(
-        '--batch_size', type=int, default=100, required=False, help='Batch size'
-    )
-    train_parser.add_argument(
-        '--lr', type=float, default=0.1, required=False, help='Learning rate'
-    )
-
+    
     # Evaluation mode
     evaluate_parser = subparsers.add_parser('evaluate')
-    evaluate_parser = evaluate_parser.add_subparsers(help='action in evaluation', dest="action")
-
-    evaluate_split_parser = evaluate_parser.add_parser('prepare')
-
-    evaluate_split_parser.add_argument(
-        '--dataset', type=str, required=True, help='Directory of the dataset'
-        )
-    evaluate_split_parser.add_argument(
-        '--save_folder', type=str, default=None, required=False, help='folder path for the pickle files'
-        )
-
-    evaluate_predict_parser = evaluate_parser.add_parser('predict')
-    evaluate_predict_parser.add_argument(
-        '--directory', type=str, required=True, help='Directory path for saving the embeddings and the results, and loading the dataset'
-        )
-    
+    evaluate_parser.add_argument(
+    '--action', type=str,default='prepare',choices=['prepare','predict'], required=True, help='Directory of the dataset'
+    )
+ 
     # Cross validation mode / train-test mode
     fold_parser = subparsers.add_parser('fold', aliases=['train_test'])
 
     fold_parser.add_argument(
-        '--dataset', type=str, required=True, help='Direcotry of the dataset'
-    )
-    fold_parser.add_argument(
-        '--save_path', type=str, required=True, help='Path to save the model, the embeddings and the plot'
-    ) 
-    fold_parser.add_argument(
-        '--dim', type=int, default=2, required=False, help='Dimension size of the embeddings'
-    )
-    fold_parser.add_argument(
-        '--epoch_num', type=int, default=500, required=False, help='Number of epochs'
-    )
-    fold_parser.add_argument(
-        '--spe', type=int, default=10, required=False, help='Number of steps per epoch'
-    )
-    fold_parser.add_argument(
-        '--batch_size', type=int, default=100, required=False, help='Batch size'
-    )
-    fold_parser.add_argument(
-        '--lr', type=float, default=0.1, required=False, help='Learning rate'
-    )
-    fold_parser.add_argument(
         '--num_folds', type=int, default=5, required=False, help='The number of folds'
     )
     fold_parser.add_argument(
-        '--eval', type=float, default=0.0, required=False, help='Whether we evaluate the model or not'
+        '--eval', type=float, default=0.0, required=False, help='If we evaluate the model on the testing set'
     )
     return parser.parse_args()
 
@@ -141,52 +103,41 @@ def process_train(args):
     steps_per_epoch = args.spe
     batch_size = args.batch_size
     lr = args.lr 
-    edges_train, _ = graph_to_list(args, dataset_path+"/train.edgelist")
-    edges_test, _ = graph_to_list(args, dataset_path+"/test.edgelist")
+    
+    edges_train, weigths_train = graph_to_list(args, args.dataset+"/train.edgelist")
+    edges_test, weights_test = graph_to_list(args, args.dataset+"/test.edgelist")
     edges = torch.cat((edges_train,edges_test),1).T
+    shuffled_indices = torch.randperm(edges.size()[0], device = device)
+    edges = edges[shuffled_indices].T
+ 
     max_node = torch.max(torch.max(edges[0],torch.max(edges[2])))+1
     max_relation = torch.max(edges[1])+1
 
-    if(args.likelihood == "als"):
-
-        # Transform data to desirable format, list of sparse matrices
-        T = transform_data_to_list(edges_train, max_node, max_relation)
-
-        rescal = RESCAL_ALS(T, dim, init='nvecs', conv=1e-3, lambda_A=10, lambda_R=10)
-
-        embedding_entity, embedding_relation = rescal.als()
-        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(dim, max_relation, dim)
-        
-        with open(save_path, 'w') as f:
-            f.write(f"{max_node} {dim}\n")
-            for i in range(max_node):
-                f.write("{} {}\n".format(i, ' '.join(str(float(value)) for value in embedding_entity[i, :])))
-        with open(save_path, 'w') as f:
-            torch.save(embedding_relation, save_path)
-    else:
-        # Initialize the model
-        rescal = RESCAL_SMKGE(
+    if (args.likelihood!='hkge'):
+        model = Baselines(
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num, 
-            patience= args.patience
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1   
         )
+    else:
+        model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+                     edges_train[2],edges_train[1],max_node,
+                     latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
+                     non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
+                     sparse_j_rem=None,CVflag=True, graph_type='undirected',
+                     missing_data=False,device=device,LP=False,lr=lr, 
+                     epochs = args.epoch_num, RH =args.RH, seed = args.seed).to(device)
 
-        # Learn the embeddings
-        loss, _ = rescal.learn()    
-        # Plot the loss
-        rescal.plot(loss, save_path)
-        # Save the loss
-        with open(save_path + "/loss.pkl", 'wb') as file:
-            pickle.dump(loss, file)
-        # Save the model
-        rescal.save(path=save_path)
-        if(args.effects):
-            rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings", path_beta=save_path + "/beta.embeddings", path_gamma=save_path + "/gamma.embeddings")
-        else:
-            # Save the embeddings
-            rescal.save_embs(path_ent=save_path + "/entity.embeddings",path_rel=save_path + "/relation.embeddings")
+    # Learn the embeddings
+    loss, _ = model.learn()    
+    # Plot the loss
+    model.plot(loss, save_path)
+    # Save the loss
+    with open(save_path + "/loss.pkl", 'wb') as file:
+        pickle.dump(loss, file)
+    # Save the model
+    model.save(path=save_path)
 
 def process_eval(args):
 
@@ -202,7 +153,7 @@ def process_eval(args):
         edges_test, _ = graph_to_list(args, args.dataset+"/test.edgelist")
 
         # where to store the pickle files
-        target_folder = args.save_folder
+        target_folder = args.save_path
 
         lp.read_graph(edges_train, edges_test)
         print("The network has been read!")
@@ -212,12 +163,12 @@ def process_eval(args):
 
     elif args.action == 'predict':
 
-        samples_file_path = args.directory + "samples.pkl"
-        embedding_entity = args.directory + "entity.embeddings"
-        embedding_relation = args.directory + "relation.embeddings"
+        samples_file_path = args.save_path + "samples.pkl"
+        embedding_entity = args.save_path + "entity.embeddings"
+        embedding_relation = args.save_path + "relation.embeddings"
         test_samples, test_labels = lp.read_samples(samples_file_path)
-        embedding_beta = args.directory + "beta.embeddings" if args.effects else None
-        embedding_gamma = args.directory + "gamma.embeddings" if args.effects else None         
+        embedding_beta = args.save_path + "beta.embeddings" if args.effects else None
+        embedding_gamma = args.save_path + "gamma.embeddings" if args.effects else None         
         scores = lp.predict(
             embedding_entity_path=embedding_entity,
             embedding_relation_path=embedding_relation,
@@ -244,7 +195,6 @@ def process_cv(args):
  
     # Gridsearch for the best initialization
     initializations = ["eigenvectors", "chung_normalized", "random", "normalized", "left_normalized"]
-   
     epoch_num = args.epoch_num
     steps_per_epoch = args.spe
     batch_size = args.batch_size
@@ -253,7 +203,6 @@ def process_cv(args):
     max_node, max_relation, edges_train, edges_test,_,_ = split_data(args)
     
     fold_size = int(len(edges_train[0])/args.num_folds)
-    splits = list()
     splits = list(map(lambda x: x.to(device),torch.split(edges_train, fold_size, dim=1)))
 
     scores_search = {}
@@ -276,18 +225,25 @@ def process_cv(args):
                         edges_val_fold = splits[(num_fold + args.num_folds-1)%args.num_folds]
                                 
                         print("Fold: ", num_fold)
-
                         # Initialize the model
-                        rescal = RESCAL_SMKGE(
-                            edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
-                            , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
-                            max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
-                            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
-                            , patience= args.patience
-                        )
+                        if(args.likelihood!='hkge'):
+                            model = Baselines(
+                                edges=edges_train_fold, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+                                , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
+                                max_node=max_node, max_rel=max_relation, init=initialization, random_effects=args.effects,
+                                init_path = args.save_path, strategy = args.strategy, seed=args.seed+1   
+                            )
+                        else:
+                            model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+                                        edges_train[2],edges_train[1],max_node,
+                                        latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
+                                        non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
+                                        sparse_j_rem=None,CVflag=True,graph_type='undirected',
+                                        missing_data=False,device=device,LP=False,lr=lr, 
+                                        epochs = args.epoch_num, RH =args.RH, seed = args.seed ).to(device)
 
                         # Learn the embeddings
-                        loss, _ = rescal.learn()
+                        loss, _ = model.learn()
 
                         # Check if loss is nan/inf
                         if(loss==-1):
@@ -295,7 +251,7 @@ def process_cv(args):
                             continue  
                                 
                         # Get the embeddings
-                        embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+                        embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = model.get_params()
 
                         lp = LinkPrediction(args.seed+2)
 
@@ -316,10 +272,10 @@ def process_cv(args):
                         total_scores[dim] = scores['ROC-AUC'] + total_scores[dim]
 
                         # Empty the cache manually
-                        for p in rescal.parameters():
+                        for p in model.parameters():
                             if p.grad is not None:
                                 del p.grad 
-                        del rescal, lp
+                        del model, lp
                         torch.cuda.empty_cache()
                         gc.collect()
                         
@@ -331,11 +287,11 @@ def process_cv(args):
                 if 'out of memory' in str(e):
                     print(str(e))
                     # Emtpty the cache
-                    if(rescal!='None'):
-                        for p in rescal.parameters():
+                    if(model!='None'):
+                        for p in model.parameters():
                             if p.grad is not None:
                                 del p.grad  
-                        del rescal
+                        del model
                         torch.cuda.empty_cache()   
                         gc.collect() 
                     continue
@@ -349,25 +305,32 @@ def process_cv(args):
     print("Best initialization: ", best_init)
     
     # Run the model with the best hyperparameters
-    
     # Initialize the model
-    rescal = RESCAL_SMKGE(
-        edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
-        , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
-        max_node=max_node, max_rel=max_relation, init=best_init, random_effects=args.effects,
-        init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
-        , patience = args.patience
-    )
+    if(args.likelihood!='hkge'):
+        model = Baselines(
+            edges=edges_train, dim=best_dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
+            , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
+            max_node=max_node, max_rel=max_relation, init=best_init, random_effects=args.effects,
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1
+        )
+    else:
+        model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+                    edges_train[2],edges_train[1],max_node,
+                    latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
+                    non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
+                    sparse_j_rem=None,CVflag=True,graph_type='undirected',
+                    missing_data=False,device=device,LP=False,lr=lr, 
+                    epochs = args.epoch_num, RH =args.RH, seed = args.seed).to(device)
 
     # Learn the embeddings
-    loss, _ = rescal.learn()
+    loss, _ = model.learn()
 
-    rescal.plot(loss, args.save_path)
+    model.plot(loss, args.save_path)
     with open(args.save_path + "/loss.pkl", 'wb') as file:
         pickle.dump(loss, file)
             
     # Get the embeddings
-    embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+    embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = model.get_params()
 
     lp = LinkPrediction(args.seed+2)
 
@@ -417,34 +380,32 @@ def process_train_test(args):
     lr = args.lr
 
     max_node, max_relation, edges_train, edges_test, weight_train, weight_test = split_data(args)
-    if(args.likelihood == "als"):
-
-        T = transform_data_to_list(edges_train, max_node, max_relation)
-            
-        # Calculate the embeddings with ALS      
-        rescal = RESCAL_ALS(T, dim, init='nvecs', lambda_A=42, lambda_R=0)
-        embedding_entity, embedding_relation = rescal.als()
-        embedding_relation = torch.stack(embedding_relation, dim = 0).reshape(dim, max_relation, dim)
-        embedding_V, embedding_Q, beta, gamma = None, None, None, None
-    else:
-        # Initialize the model
-        rescal = RESCAL_SMKGE(
+    # Initialize the model
+    if(args.likelihood!='hkge'):
+        model = Baselines(
             edges=edges_train, dim=dim, lr=lr, epoch_num=epoch_num, batch_size=batch_size
             , spe=steps_per_epoch, likelihood=args.likelihood, device=torch.device(device),
             max_node=max_node, max_rel=max_relation, init=args.init, random_effects=args.effects,
-            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, cluster=args.cluster_num
-            , patience = args.patience, weights=weight_train
+            init_path = args.save_path, strategy = args.strategy, seed=args.seed+1, weights=weight_train
         )
+    else:
+        model = HKGE(torch.randn(max_node,max_relation * args.dim * 2),edges_train[0],
+                     edges_train[2],edges_train[1],max_node,
+                     latent_dim=max_relation * args.dim * 2,true_latent_dim=args.dim,num_rel=max_relation,
+                     non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,
+                     sparse_j_rem=None,CVflag=True,graph_type='undirected',
+                     missing_data=False,device=device,LP=False,lr=lr, 
+                     epochs = args.epoch_num, RH =args.RH, seed = args.seed).to(device)
 
-        # Learn the embeddings
-        loss, _ = rescal.learn()
-        if(loss!=-1):
-            rescal.plot(loss,args.save_path)
-        with open(args.save_path + "/loss.pkl", 'wb') as file:
-            pickle.dump(loss, file)
-                
-        # Get the embeddings
-        embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = rescal.get_params()
+    # Learn the embeddings
+    loss, _ = model.learn()
+    if(loss!=-1):
+        model.plot(loss,args.save_path)
+    with open(args.save_path + "/loss.pkl", 'wb') as file:
+        pickle.dump(loss, file)
+            
+    # Get the embeddings
+    embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma = model.get_params()
 
     lp = LinkPrediction(args.seed+2)
 
@@ -479,7 +440,10 @@ def process_train_test(args):
 
     with open(args.save_path+"/results.json", "w") as json_file:
         json_file.write(json_string)
-
+        
+    # Save the model
+    model.save(path=args.save_path)
+    
 def graph_to_list(args, dataset_path):
 
     # Read the graph to a list
@@ -506,37 +470,6 @@ def graph_to_list(args, dataset_path):
     edges = torch.as_tensor(edges, dtype=torch.int, device=device).T
     weights = torch.as_tensor(weights, dtype=torch.float, device=device)
     return edges, weights
-
-def transform_data_to_list(edges_train, max_node, max_relation):
-    
-    # Transform data to desirable format, list of sparse matrices
-    triplets_by_relation = {}
-    for subject, relation, object in edges_train.T:
-        if int(relation) not in triplets_by_relation:
-            triplets_by_relation[int(relation)] = []
-        triplets_by_relation[int(relation)].append((subject, object))
-    if len(triplets_by_relation)!=max_relation:
-        for i in range(max_relation):
-            if i not in triplets_by_relation:
-                triplets_by_relation[i] = [-1,-1]
-    T = list()
-    for relation, relation_triplets in triplets_by_relation.items():
-        if relation_triplets[0] == -1:
-
-            sparse_torch = torch.sparse.FloatTensor(*torch.Size([max_node , max_node]))
-            T.append(sparse_torch)
-        else:
-            # Extract row indices, column indices, and data for the sparse matrix
-            rows, cols = zip(*relation_triplets)
-            rows = torch.tensor([int(value) for value in rows], dtype=torch.float32)
-            cols = torch.tensor([int(value) for value in cols], dtype=torch.float32)
-        
-            data = torch.ones(len(rows), dtype=torch.float32)  
-            shape = (max_node, max_node)
-
-            sparse_torch = torch.sparse_coo_tensor(torch.stack([rows, cols]), data, shape)
-            T.append(sparse_torch) 
-    return T
 
 def split_data(args):
     
@@ -625,9 +558,7 @@ if __name__ == "__main__":
     elif(args.procedure == "evaluate"):
         process_eval(args)
     elif(args.procedure == "train_test"):
+        print(args.effects)
         process_train_test(args)
     else:
-        if(args.likelihood == "als"):
-            print("Cross-validation is not supported for ALS")
-            exit(0)
         process_cv(args)

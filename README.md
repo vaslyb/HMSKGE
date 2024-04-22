@@ -1,2 +1,1 @@
-# Scalable Metric Knowledge Graph Embeddings
-
+# Hierarchical Knowledge Graph Embeddings
