@@ -8,14 +8,14 @@ import os
 import time
 import matplotlib.pyplot as plt
 
-class HKGE(nn.Module,Hierarchy):
+class SHKGE(nn.Module,Hierarchy):
     def __init__(self,data,sparse_i,sparse_j,relations,
                  input_size,latent_dim,true_latent_dim,num_rel,graph_type,
                  non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,sparse_j_rem=None,
                  CVflag=False,initialization=None,scaling=None,missing_data=False,
                  device=torch.device("cuda:0" if torch.cuda.is_available() else "cpu"),LP=True,
                  lr=None,epochs=None,RH=25, seed=44):
-        super(HKGE, self).__init__()
+        super(SHKGE, self).__init__()
         Hierarchy.__init__(self,minimum_points=3*int(data.shape[0]/(data.shape[0]/np.log(data.shape[0]))),init_layer_split=3*torch.round(torch.log(torch.tensor(data.shape[0]).float())))
         torch.cuda.manual_seed_all(seed)
         torch.manual_seed(seed)

@@ -17,7 +17,7 @@ class Baselines(torch.nn.Module):
         self.__strategy = strategy
         self.__random_effect = random_effects
         self.__edges = edges.to(device)
-        self.__weights = weights if len(torch.tensor(weights).shape) != 0 else torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
+        self.__weights = weights if len(torch.tensor(weights).shape) != 1 else torch.ones((self.__edges.shape[1],), dtype=torch.float, device=device) 
         self.__nodes_num = max_node
         self.__relations_num = max_rel
         self.__dim = dim
@@ -152,7 +152,6 @@ class Baselines(torch.nn.Module):
             loss = (-first_term  + second_term) / ((self.__batch_size**2) * self.__relations_num)
             
         else:
-            
             # Calculate the first term for links
             e = torch.index_select(self.__e, 0, edges[0])
             e_t = torch.index_select(self.__e, 0, edges[2])
@@ -164,7 +163,6 @@ class Baselines(torch.nn.Module):
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta
             else:
                 eta = torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() 
-            
             # log(1+exp(eRe^T))) with constraint 20
             log_eta = torch.nn.Softplus()(eta)
             first_term = eta.sum() - log_eta.sum()  
@@ -173,20 +171,22 @@ class Baselines(torch.nn.Module):
             e = torch.index_select(self.__e, 0, samples[0])
             e_t = torch.index_select(self.__e, 0, samples[2])
             r = torch.index_select(self.__R, 1, samples[1]) 
-
             if(self.__random_effect):
                 beta = torch.clamp(self.__beta[samples[0], samples[1]],max=1)
                 gamma = torch.clamp(self.__gamma[samples[2], samples[1]],max=1)
-                if(self.__strategy=="case_control"):
-                    second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta) * self.__weights_per_sample).sum()
+                if(self.__strategy=="case_control" or self.__strategy=="batched_case_control"):
+                    eta = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta) * self.__weights_per_sample)
+                    second_term = eta.sum()
                 else:   
                     second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze() + gamma + beta)).sum()
                 
             else:
-                if(self.__strategy=="case_control"):
-                    second_term = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()           
+                if(self.__strategy=="case_control" or self.__strategy=="batched_case_control"):
+                    eta = (torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample)
+                    second_term = eta.sum()
                 else:
                     second_term = torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()).sum()
+
             loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
             
         return loss
@@ -326,7 +326,7 @@ class Baselines(torch.nn.Module):
 
         loss = list()
                  
-        if(self.__strategy=="case_control"):
+        if(self.__strategy=="case_control" or self.__strategy=="batched_case_control"):
             self.__weights_per_sample, self.__nodeid_per_sample, self.__edgeid_per_sample, = self.__count_weigths()
 
         for epoch in range(self.__epoch_num):
@@ -343,7 +343,7 @@ class Baselines(torch.nn.Module):
 
         init_time = time.time()
         self.__loss.append([])
-        if(self.__strategy=="batching"):
+        if(self.__strategy=="batching" or self.__strategy=="batched_case_control"):
             total_batch_loss = 0
             for _ in range(self.__steps_per_epoch):
                 batch_loss = self.__train_one_batch()
@@ -462,7 +462,7 @@ class Baselines(torch.nn.Module):
     
     # Case Control                
     def __train_case_control(self):  
-           
+
         loss = self.forward(edges=self.__edges, weights=self.__weights)
         
         return loss   
@@ -507,7 +507,7 @@ class Baselines(torch.nn.Module):
         return weights_per_sample, nodeid_per_sample, edgeid_per_sample
     
     def __sampling(self):
-        if(self.__strategy == 'case_control'):
+        if(self.__strategy == 'case_control' or self.__strategy == 'batched_case_control'):
             sample_size = len(self.__weights_per_sample)
             sampled_nodes = torch.randint(self.__nodes_num, (sample_size,), device=self.__device, dtype=torch.int64)
             sampled_edges = torch.stack((self.__nodeid_per_sample, self.__edgeid_per_sample, sampled_nodes))
