@@ -16,7 +16,6 @@ if (CUDA) and (device == "cuda:0"):
 else:
     torch.set_default_tensor_type("torch.FloatTensor")
 
-
 def parse_arguments():
     parser = ArgumentParser(
         description="Examples: \n", formatter_class=RawTextHelpFormatter

@@ -8,7 +8,6 @@ import os
 import time
 import matplotlib.pyplot as plt
 
-
 class SHKGE(nn.Module, Hierarchy):
     def __init__(
         self,
@@ -57,7 +56,7 @@ class SHKGE(nn.Module, Hierarchy):
         self.mask_evolution = []
         self.init_layer_split = torch.floor(
             torch.log(torch.tensor(data.shape[0]).float())
-        ) 
+        )
         self.init_layer_idx = torch.triu_indices(
             int(self.init_layer_split), int(self.init_layer_split), 1
         )
@@ -66,10 +65,12 @@ class SHKGE(nn.Module, Hierarchy):
         self.latent_dim = latent_dim
         self.initialization = 1
         self.alpha = nn.Parameter(
-            torch.randn(self.input_size, self.num_rel, device=device)
+            2 * torch.rand(size=(self.input_size, self.num_rel), device=device) - 1,
+            requires_grad=True,
         )
         self.delta = nn.Parameter(
-            torch.randn(self.input_size, self.num_rel, device=device)
+            2 * torch.rand(size=(self.input_size, self.num_rel), device=device) - 1,
+            requires_grad=True,
         )
         self.lr = lr
         self.build_hierarchy = False
@@ -161,7 +162,7 @@ class SHKGE(nn.Module, Hierarchy):
             sp_i = self.sparse_i_idx[mask]
             sp_j = self.sparse_j_idx[mask]
 
-            # uncolored 
+            # uncolored
             # sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
             # sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()])
             # plt.scatter(sp_i, sp_j, s=1, c="black", marker="s", alpha=0.5)
@@ -170,12 +171,12 @@ class SHKGE(nn.Module, Hierarchy):
             #     f"adjacency_matrix_{relation}.png", bbox_inches="tight", pad_inches=0
             # )  # Save with tight bounding box
 
-            # colored 
+            # colored
             nodes_i = {}
             nodes_j = {}
             sp_i = [sortded_idx[node] for node in sp_i.tolist()]
             sp_j = [sortded_idx[node] for node in sp_j.tolist()]
-            for iter in range(-1,len(clus)):
+            for iter in range(-1, len(clus)):
                 nodes_i[iter] = []
                 nodes_j[iter] = []
             for iter in range(len(sp_i)):
@@ -196,11 +197,11 @@ class SHKGE(nn.Module, Hierarchy):
                 "#008080",
                 "#FF69B4",
                 "#FFFF00",
-                '#FF4500', 
-                '#4169E1', 
-                '#32CD32', 
-                '#800000',              
-                "#000000"
+                "#FF4500",
+                "#4169E1",
+                "#32CD32",
+                "#800000",
+                "#000000",
             ]
             rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
             all_nodes_i = []
@@ -248,9 +249,9 @@ class SHKGE(nn.Module, Hierarchy):
             loss = -self.HKGE_likelihood_bias(epoch=epoch) / (self.N * self.N * self.R)
             losses.append(loss.item())
 
-            optimizer.zero_grad()  
-            loss.backward() 
-            optimizer.step() 
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
             print(
                 f"| Epoch = {epoch} | Loss/train: {loss} | Epoch Elapsed time: {time.time() - init_time}"
             )
