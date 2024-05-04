@@ -409,7 +409,7 @@ class Baselines(torch.nn.Module):
             
     def save(self, path):
 
-        print(f"- Model file is saving.")
+        print("- Model file is saving.")
         print(f"\t+ Target path: {path}")
 
         kwargs = {
@@ -423,7 +423,7 @@ class Baselines(torch.nn.Module):
         }
 
         torch.save([kwargs, self.state_dict()], path+"/model.pt")
-        print(f"\t+ Completed.")
+        print("\t+ Completed.")
    
     def plot(self,loss_values, plot_path):
         

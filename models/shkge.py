@@ -8,169 +8,253 @@ import os
 import time
 import matplotlib.pyplot as plt
 
-class SHKGE(nn.Module,Hierarchy):
-    def __init__(self,data,sparse_i,sparse_j,relations,
-                 input_size,latent_dim,true_latent_dim,num_rel,graph_type,
-                 non_sparse_i=None,non_sparse_j=None,sparse_i_rem=None,sparse_j_rem=None,
-                 CVflag=False,initialization=None,scaling=None,missing_data=False,
-                 device=torch.device("cuda:0" if torch.cuda.is_available() else "cpu"),LP=True,
-                 lr=None,epochs=None,RH=25, seed=44):
+
+class SHKGE(nn.Module, Hierarchy):
+    def __init__(
+        self,
+        data,
+        sparse_i,
+        sparse_j,
+        relations,
+        input_size,
+        latent_dim,
+        true_latent_dim,
+        num_rel,
+        graph_type,
+        non_sparse_i=None,
+        non_sparse_j=None,
+        sparse_i_rem=None,
+        sparse_j_rem=None,
+        CVflag=False,
+        initialization=None,
+        scaling=None,
+        missing_data=False,
+        device=torch.device("cuda:0" if torch.cuda.is_available() else "cpu"),
+        LP=True,
+        lr=None,
+        epochs=None,
+        RH=25,
+        seed=44,
+    ):
         super(SHKGE, self).__init__()
-        Hierarchy.__init__(self,minimum_points=3*int(data.shape[0]/(data.shape[0]/np.log(data.shape[0]))),init_layer_split=3*torch.round(torch.log(torch.tensor(data.shape[0]).float())))
+        Hierarchy.__init__(
+            self,
+            minimum_points=3
+            * int(data.shape[0] / (data.shape[0] / np.log(data.shape[0]))),
+            init_layer_split=3
+            * torch.round(torch.log(torch.tensor(data.shape[0]).float())),
+        )
         torch.cuda.manual_seed_all(seed)
         torch.manual_seed(seed)
-        self.input_size=input_size
+        self.input_size = input_size
         self.N = input_size
         self.RH = RH
         self.R = num_rel
-        self.true_latent_dim=true_latent_dim
-        self.num_rel=num_rel
+        self.true_latent_dim = true_latent_dim
+        self.num_rel = num_rel
         self.epochs = epochs
-        self.cluster_evolution=[]
-        self.mask_evolution=[]
-        self.init_layer_split=torch.floor(torch.log(torch.tensor(data.shape[0]).float()))#or torch.round
-        self.init_layer_idx=torch.triu_indices(int(self.init_layer_split),int(self.init_layer_split),1)
-        self.bias=nn.Parameter(torch.randn(1,device=device))
-        self.scaling_factor=nn.Parameter(torch.randn(1,device=device))
-        self.latent_dim=latent_dim
-        self.initialization=1
-        self.alpha=nn.Parameter(torch.randn(self.input_size,self.num_rel,device=device))
-        self.delta=nn.Parameter(torch.randn(self.input_size,self.num_rel,device=device))
+        self.cluster_evolution = []
+        self.mask_evolution = []
+        self.init_layer_split = torch.floor(
+            torch.log(torch.tensor(data.shape[0]).float())
+        ) 
+        self.init_layer_idx = torch.triu_indices(
+            int(self.init_layer_split), int(self.init_layer_split), 1
+        )
+        self.bias = nn.Parameter(torch.randn(1, device=device))
+        self.scaling_factor = nn.Parameter(torch.randn(1, device=device))
+        self.latent_dim = latent_dim
+        self.initialization = 1
+        self.alpha = nn.Parameter(
+            torch.randn(self.input_size, self.num_rel, device=device)
+        )
+        self.delta = nn.Parameter(
+            torch.randn(self.input_size, self.num_rel, device=device)
+        )
         self.lr = lr
-        self.build_hierarchy=False
-        self.graph_type=graph_type
-        self.scaling=0
-        #create indices to index properly the receiver and senders variable
-        self.sparse_i_idx=sparse_i
-        self.flag1=0
-        self.sparse_j_idx=sparse_j
-        self.relations=relations
-        self.pdist = nn.PairwiseDistance(p=2,eps=0)
-        self.missing_data=missing_data
-        self.CUDA=True
-        self.pdist_tol1=nn.PairwiseDistance(p=2,eps=0)
+        self.build_hierarchy = False
+        self.graph_type = graph_type
+        self.scaling = 0
+        # create indices to index properly the receiver and senders variable
+        self.sparse_i_idx = sparse_i
+        self.flag1 = 0
+        self.sparse_j_idx = sparse_j
+        self.relations = relations
+        self.pdist = nn.PairwiseDistance(p=2, eps=0)
+        self.missing_data = missing_data
+        self.CUDA = True
+        self.pdist_tol1 = nn.PairwiseDistance(p=2, eps=0)
 
-        self.device=device
-        
+        self.device = device
+
         if LP:
-            self.non_sparse_i_idx_removed=non_sparse_i
-            self.non_sparse_j_idx_removed=non_sparse_j
-            self.sparse_i_idx_removed=sparse_i_rem
-            self.sparse_j_idx_removed=sparse_j_rem
-            self.removed_i=torch.cat((self.non_sparse_i_idx_removed,self.sparse_i_idx_removed))
-            self.removed_j=torch.cat((self.non_sparse_j_idx_removed,self.sparse_j_idx_removed))
-  
-        self.first_centers=torch.randn(int(torch.round(torch.log(torch.tensor(data.shape[0]).float()))),latent_dim,device=device)
+            self.non_sparse_i_idx_removed = non_sparse_i
+            self.non_sparse_j_idx_removed = non_sparse_j
+            self.sparse_i_idx_removed = sparse_i_rem
+            self.sparse_j_idx_removed = sparse_j_rem
+            self.removed_i = torch.cat(
+                (self.non_sparse_i_idx_removed, self.sparse_i_idx_removed)
+            )
+            self.removed_j = torch.cat(
+                (self.non_sparse_j_idx_removed, self.sparse_j_idx_removed)
+            )
+
+        self.first_centers = torch.randn(
+            int(torch.round(torch.log(torch.tensor(data.shape[0]).float()))),
+            latent_dim,
+            device=device,
+        )
 
         self.__V = torch.nn.Parameter(
-            2 * torch.rand(size=(self.num_rel,self.true_latent_dim, self.true_latent_dim), device=device) - 1, requires_grad=True
+            2
+            * torch.rand(
+                size=(self.num_rel, self.true_latent_dim, self.true_latent_dim),
+                device=device,
+            )
+            - 1,
+            requires_grad=True,
         )
         self.__Q = torch.nn.Parameter(
-            2 * torch.rand(size=(self.num_rel,self.true_latent_dim, self.true_latent_dim), device=device) - 1, requires_grad=True
-        ) 
+            2
+            * torch.rand(
+                size=(self.num_rel, self.true_latent_dim, self.true_latent_dim),
+                device=device,
+            )
+            - 1,
+            requires_grad=True,
+        )
         self.__z = torch.nn.Parameter(
-            2 * torch.rand(size=(self.input_size,self.true_latent_dim), device=device) - 1, requires_grad=True
+            2 * torch.rand(size=(self.input_size, self.true_latent_dim), device=device)
+            - 1,
+            requires_grad=True,
         )
         self.optimizer = torch.optim.Adam(self.parameters(), lr=lr)
 
     def get_clusters(self):
         return self.general_mask, self.general_cl_id
- 
-    def hex_to_rgb(hex_color):
-        hex_color = hex_color.lstrip('#')
-        return tuple(int(hex_color[i:i+2], 16)/255 for i in (0, 2, 4))
-        
-    def plot(self,loss_values, plot_path):
-        
-        #Plot loss
-        epochs = list(range(1, len(loss_values) + 1))
-        fig = go.Figure(data=go.Scatter(x=epochs, y=loss_values, mode='lines'))
-        fig.update_layout(title='Loss Over Epochs', xaxis_title='Epochs', yaxis_title='Loss'
-        )
-        new_directory = plot_path.split('loss.png')[0]
-        if not os.path.exists(new_directory):
-            os.makedirs(new_directory)        
-        # Save the figure as a PNG file
-        fig.write_image(new_directory+"loss.png")
-        
-        # Plot matrices per relation
-        for relation in range(self.num_rel):
-            
-            # it will crash
-            A=torch.zeros(self.input_size,self.input_size)
-            mask=(self.relations==relation)
-            sp_i=self.sparse_i_idx[mask]
-            sp_j=self.sparse_j_idx[mask]
-            
-            # uncolored
-            A[sp_i,sp_j]=1
-            idx=self.general_cl_id[0].argsort()
-            #plt.spy has cmap?
-            plt.spy(A[:,idx][idx,:].numpy())
-            plt.axis('off')  # Turn off axes
-            plt.savefig(f'adjacency_matrix_{relation}.png', bbox_inches='tight', pad_inches=0)  # Save with tight bounding box        
-            
-            #colored
-            #add colors here
-            # color_palette = ['#FFFFFF','#124076', '#7F9F80', '#F9E897','#FFC374','#000000']
-        
-            # rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
-            # #define listedcolormap
-            # cmap = ListedColormap(rgb_colors)
-            # assigns = self.general_cl_id[0].numpy()
-            # num_cluster = torch.floor(torch.log(self.input_size))
-            # for i,j in zip(sp_i,sp_j):
-            #     x = i.item()
-            #     y = j.item()
-            #     if(assigns[x]==assigns[y]):
-            #         flag = 0
-            #         for count,i in enumerate(num_cluster):
-            #             if(assigns[x]==count):
-            #                 A[x,y]=count+1
-            #                 flag = 1 
-            #                 break
-            #         if(flag==1):
-            #             A[x,y] = num_cluster + 1
-                        
-            # idx=self.general_cl_id[0].argsort()
-            # # propably it will crash
-            # matrix = A[:,idx][idx,:].to_dense().numpy()
-            # normalized_matrix = np.interp(matrix, (matrix.min(), matrix.max()), (0, len(color_palette)-1))                
-            # plt.imshow(normalized_matrix, cmap=cmap, interpolation='nearest')
-            # plt.axis('off')  # Turn off axes
-            # plt.savefig(f'adjacency_matrix_{relation}.png', bbox_inches='tight', pad_inches=0)  # Save with tight bounding box        
-            # plt.close()
-        
-    def save(self, path):
 
-        print(f"- Model file is saving.")
+    def hex_to_rgb(self, hex_color):
+        hex_color = hex_color.lstrip("#")
+        return tuple(int(hex_color[i : i + 2], 16) / 255 for i in (0, 2, 4))
+
+    def plot(self, loss_values, plot_path):
+        # Plot loss
+        epochs = list(range(1, len(loss_values) + 1))
+        fig = go.Figure(data=go.Scatter(x=epochs, y=loss_values, mode="lines"))
+        fig.update_layout(
+            title="Loss Over Epochs", xaxis_title="Epochs", yaxis_title="Loss"
+        )
+        new_directory = plot_path.split("loss.png")[0]
+        if not os.path.exists(new_directory):
+            os.makedirs(new_directory)
+        fig.write_image(new_directory + "loss.png")
+
+        # Plot matrices per relation
+        idx = self.general_cl_id[0].argsort()
+        sortded_idx = dict(zip(idx.tolist(), range(len(idx.tolist()))))
+        clust_node = dict(
+            zip(range(len(idx.tolist())), self.general_cl_id[0][idx].tolist())
+        )
+        clus, clus_num = torch.unique(self.general_cl_id[0], return_counts=True)
+        for relation in range(self.num_rel):
+            mask = self.relations == relation
+            sp_i = self.sparse_i_idx[mask]
+            sp_j = self.sparse_j_idx[mask]
+
+            # uncolored 
+            # sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
+            # sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()])
+            # plt.scatter(sp_i, sp_j, s=1, c="black", marker="s", alpha=0.5)
+            # plt.axis("off")  # Turn off axes
+            # plt.savefig(
+            #     f"adjacency_matrix_{relation}.png", bbox_inches="tight", pad_inches=0
+            # )  # Save with tight bounding box
+
+            # colored 
+            nodes_i = {}
+            nodes_j = {}
+            sp_i = [sortded_idx[node] for node in sp_i.tolist()]
+            sp_j = [sortded_idx[node] for node in sp_j.tolist()]
+            for iter in range(-1,len(clus)):
+                nodes_i[iter] = []
+                nodes_j[iter] = []
+            for iter in range(len(sp_i)):
+                if clust_node[sp_i[iter]] == clust_node[sp_j[iter]]:
+                    cluster_id = clust_node[sp_i[iter]]
+                    nodes_i[cluster_id].append(sp_i[iter])
+                    nodes_j[cluster_id].append(sp_j[iter])
+                else:
+                    nodes_i[-1].append(sp_i[iter])
+                    nodes_j[-1].append(sp_j[iter])
+            color_palette = [
+                "#124076",
+                "#7F9F80",
+                "#F9E897",
+                "#FFC374",
+                "#A52A2A",
+                "#800080",
+                "#008080",
+                "#FF69B4",
+                "#FFFF00",
+                '#FF4500', 
+                '#4169E1', 
+                '#32CD32', 
+                '#800000',              
+                "#000000"
+            ]
+            rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
+            all_nodes_i = []
+            all_nodes_j = []
+            all_colors = []
+            for cluster in clus:
+                all_nodes_i.extend(nodes_i[cluster.item()])
+                all_nodes_j.extend(nodes_j[cluster.item()])
+                all_colors.extend(
+                    [rgb_colors[cluster.item()]] * len(nodes_i[cluster.item()])
+                )
+            all_nodes_i.extend(nodes_i[-1])
+            all_nodes_j.extend(nodes_j[-1])
+            all_colors.extend([rgb_colors[-1]] * len(nodes_i[-1]))
+            plt.scatter(
+                all_nodes_i, all_nodes_j, s=1, c=all_colors, marker="s", alpha=0.5
+            )
+            plt.axis("off")
+            plt.savefig(
+                f"adjacency_matrix_{relation}.png", bbox_inches="tight", pad_inches=0
+            )
+            plt.show()
+
+    def save(self, path):
+        print("- Model file is saving.")
         print(f"\t+ Target path: {path}")
 
         kwargs = {
-            'dim': self.true_latent_dim,
-            'lr': self.lr,
-            'epoch_num': self.epochs,
-            'device': self.device
+            "dim": self.true_latent_dim,
+            "lr": self.lr,
+            "epoch_num": self.epochs,
+            "device": self.device,
         }
 
-        torch.save([kwargs, self.state_dict()], path+"/model.pt")
-        print(f"\t+ Completed.")
-        
+        torch.save([kwargs, self.state_dict()], path + "/model.pt")
+        print("\t+ Completed.")
+
     def learn(self):
         optimizer = self.optimizer
-        losses=[]
+        losses = []
         for epoch in range(self.epochs):
-            if (epoch%self.RH==0):
-                self.build_hierarchy=True
+            if epoch % self.RH == 0:
+                self.build_hierarchy = True
             init_time = time.time()
-            loss=-self.HKGE_likelihood_bias(epoch=epoch)/(self.N*self.N*self.R)
+            loss = -self.HKGE_likelihood_bias(epoch=epoch) / (self.N * self.N * self.R)
             losses.append(loss.item())
-        
-            optimizer.zero_grad() # clear the gradients.   
-            loss.backward() # backpropagate
-            optimizer.step() # update the weights
-            print(f"| Epoch = {epoch} | Loss/train: {loss} | Epoch Elapsed time: {time.time() - init_time}")
- 
+
+            optimizer.zero_grad()  
+            loss.backward() 
+            optimizer.step() 
+            print(
+                f"| Epoch = {epoch} | Loss/train: {loss} | Epoch Elapsed time: {time.time() - init_time}"
+            )
+
         return losses, None
 
     def get_params(self):
@@ -179,140 +263,315 @@ class SHKGE(nn.Module,Hierarchy):
     def approximation_blocks(self):
         # UPDATE the fractal structure some epochs
         if self.build_hierarchy:
-            self.center_history=[]
+            self.center_history = []
 
-            self.build_hierarchy=False
+            self.build_hierarchy = False
             # centroids of the kmean procedure
-            self.first_centers=torch.randn(int(self.init_layer_split),self.latent_dim,device=self.device)
-            init_centroids=self.kmeans_tree_recursively(depth=80,initial_cntrs=self.first_centers)
-            self.first_centers=init_centroids
-            #total number of centroids of the hierarchy
-            self.center_history=[]
+            self.first_centers = torch.randn(
+                int(self.init_layer_split), self.latent_dim, device=self.device
+            )
+            init_centroids = self.kmeans_tree_recursively(
+                depth=80, initial_cntrs=self.first_centers
+            )
+            self.first_centers = init_centroids
+            # total number of centroids of the hierarchy
+            self.center_history = []
 
-            #cluster assignemnts based on the whole fractal structure
-            self.k_i=torch.cat(self.general_cl_id)
-            self.N_j=torch.cat(self.general_mask)
+            # cluster assignemnts based on the whole fractal structure
+            self.k_i = torch.cat(self.general_cl_id)
+            self.N_j = torch.cat(self.general_mask)
             # calculate total NxK spase mask of cluster allocation
-            self.general_matrix=torch.sparse.FloatTensor(torch.cat((self.k_i.unsqueeze(0),self.N_j.unsqueeze(0)),0),torch.ones(self.N_j.shape[0]),torch.Size([self.total_K,self.input_size]))
+            self.general_matrix = torch.sparse.FloatTensor(
+                torch.cat((self.k_i.unsqueeze(0), self.N_j.unsqueeze(0)), 0),
+                torch.ones(self.N_j.shape[0]),
+                torch.Size([self.total_K, self.input_size]),
+            )
             # pairwise distances of the first layer
-            k_distance_first_layer=torch.exp(-0.5*torch.pdist(self.centroids_layer1)**2)
-            #pairwise distances of the subsequent centroids
-            total_centroids=torch.cat(self.general_centroids_sub)
+            k_distance_first_layer = torch.exp(
+                -0.5 * torch.pdist(self.centroids_layer1) ** 2
+            )
+            # pairwise distances of the subsequent centroids
+            total_centroids = torch.cat(self.general_centroids_sub)
             for h_i in range(len(self.general_centroids_sub)):
                 self.center_history.append(self.general_centroids_sub[h_i].shape[0])
-            self.all_centroids=torch.cat((self.centroids_layer1,total_centroids))
-        
-            
+            self.all_centroids = torch.cat((self.centroids_layer1, total_centroids))
+
             # create the KxK  distance matrix
-            k_distance_sub=torch.exp(-0.5*self.pdist(total_centroids.view(-1,2,total_centroids.shape[-1])[:,0,:],total_centroids.view(-1,2,total_centroids.shape[-1])[:,1,:])**2)
-            sparse_k_idx=torch.arange(self.init_layer_split,self.init_layer_split+total_centroids.shape[0]).long().view(-1,2).transpose(0,1)
-            self.final_idx=torch.cat((self.init_layer_idx,sparse_k_idx),1)
-            self.k_exp_dist=torch.sparse.FloatTensor(self.final_idx,torch.cat((k_distance_first_layer,k_distance_sub)),torch.Size([self.total_K,self.total_K]))
-            
-            centroids_temp=self.centroids_layer1.reshape(-1,self.num_rel,self.true_latent_dim,2).permute(1,0,2,3)
-            centroids_temp_1=centroids_temp[:,:,:,0]
+            k_distance_sub = torch.exp(
+                -0.5
+                * self.pdist(
+                    total_centroids.view(-1, 2, total_centroids.shape[-1])[:, 0, :],
+                    total_centroids.view(-1, 2, total_centroids.shape[-1])[:, 1, :],
+                )
+                ** 2
+            )
+            sparse_k_idx = (
+                torch.arange(
+                    self.init_layer_split,
+                    self.init_layer_split + total_centroids.shape[0],
+                )
+                .long()
+                .view(-1, 2)
+                .transpose(0, 1)
+            )
+            self.final_idx = torch.cat((self.init_layer_idx, sparse_k_idx), 1)
+            self.k_exp_dist = torch.sparse.FloatTensor(
+                self.final_idx,
+                torch.cat((k_distance_first_layer, k_distance_sub)),
+                torch.Size([self.total_K, self.total_K]),
+            )
 
-            centroids_temp_2=centroids_temp[:,:,:,1]
-            
-            l1_dist=torch.cdist(centroids_temp_1, centroids_temp_2)**2
-            
-            i_u,j_u=torch.triu_indices(self.centroids_layer1.shape[0],self.centroids_layer1.shape[0],1)
-            
-            self.l1_dist_up=torch.exp(-0.5*l1_dist[:,i_u,j_u])
-            self.l1_dist_lo=torch.exp(-0.5*l1_dist[:,j_u,i_u])
-            
-            centroids_temp_sub=total_centroids.reshape(-1,self.num_rel,self.true_latent_dim,2).permute(1,0,2,3)
-            centroids_temp_sub_1=centroids_temp_sub[:,:,:,0]
-            centroids_temp_sub_2=centroids_temp_sub[:,:,:,1]
-            self.k_distance_sub11=torch.exp(-0.5*self.pdist(centroids_temp_sub_1.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,0,:],centroids_temp_sub_2.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,1,:])**2)
-            self.k_distance_sub12=torch.exp(-0.5*self.pdist(centroids_temp_sub_1.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,1,:],centroids_temp_sub_2.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,0,:])**2)
-            
-            ij_centroids=torch.cat((self.l1_dist_up,self.k_distance_sub11),1).view(-1)
-            ji_centroids=torch.cat((self.l1_dist_lo,self.k_distance_sub12),1).view(-1)
+            centroids_temp = self.centroids_layer1.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_1 = centroids_temp[:, :, :, 0]
 
-            self.sum_cl_idx_1=torch.sparse.mm(self.general_matrix,torch.exp(torch.clamp(self.alpha,max=1))).transpose(1,0).contiguous()
-            self.sum_cl_idx_2=torch.sparse.mm(self.general_matrix,torch.exp(torch.clamp(self.delta,max=1))).transpose(1,0).contiguous()
-            self.trail_mask=torch.arange(self.k_distance_sub11.shape[0]).repeat_interleave(self.final_idx[0].shape[0])*(self.final_idx.max()+1)
-            self.final_final_idx=self.final_idx.repeat(1,self.k_distance_sub11.shape[0])+self.trail_mask            
-            
-            theta_approx_up=(torch.mm(self.sum_cl_idx_1.view(1,-1),(torch_sparse.spmm(self.final_final_idx,ij_centroids,self.k_distance_sub11.shape[0]*self.total_K,self.k_distance_sub11.shape[0]*self.total_K,self.sum_cl_idx_2.view(-1,1)))).sum())
-            theta_approx_low=(torch.mm(self.sum_cl_idx_2.view(1,-1),(torch_sparse.spmm(self.final_final_idx[[1,0]],ji_centroids,self.k_distance_sub11.shape[0]*self.total_K,self.k_distance_sub11.shape[0]*self.total_K,self.sum_cl_idx_1.view(-1,1)))).sum())
-                    
-        # KEEPS the fractal structure as it is 
+            centroids_temp_2 = centroids_temp[:, :, :, 1]
+
+            l1_dist = torch.cdist(centroids_temp_1, centroids_temp_2) ** 2
+
+            i_u, j_u = torch.triu_indices(
+                self.centroids_layer1.shape[0], self.centroids_layer1.shape[0], 1
+            )
+
+            self.l1_dist_up = torch.exp(-0.5 * l1_dist[:, i_u, j_u])
+            self.l1_dist_lo = torch.exp(-0.5 * l1_dist[:, j_u, i_u])
+
+            centroids_temp_sub = total_centroids.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_sub_1 = centroids_temp_sub[:, :, :, 0]
+            centroids_temp_sub_2 = centroids_temp_sub[:, :, :, 1]
+            self.k_distance_sub11 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                )
+                ** 2
+            )
+            self.k_distance_sub12 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                )
+                ** 2
+            )
+
+            ij_centroids = torch.cat((self.l1_dist_up, self.k_distance_sub11), 1).view(
+                -1
+            )
+            ji_centroids = torch.cat((self.l1_dist_lo, self.k_distance_sub12), 1).view(
+                -1
+            )
+
+            self.sum_cl_idx_1 = (
+                torch.sparse.mm(
+                    self.general_matrix, torch.exp(torch.clamp(self.alpha, max=1))
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+            self.sum_cl_idx_2 = (
+                torch.sparse.mm(
+                    self.general_matrix, torch.exp(torch.clamp(self.delta, max=1))
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+            self.trail_mask = torch.arange(
+                self.k_distance_sub11.shape[0]
+            ).repeat_interleave(self.final_idx[0].shape[0]) * (self.final_idx.max() + 1)
+            self.final_final_idx = (
+                self.final_idx.repeat(1, self.k_distance_sub11.shape[0])
+                + self.trail_mask
+            )
+
+            theta_approx_up = torch.mm(
+                self.sum_cl_idx_1.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx,
+                        ij_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_2.view(-1, 1),
+                    )
+                ),
+            ).sum()
+            theta_approx_low = torch.mm(
+                self.sum_cl_idx_2.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx[[1, 0]],
+                        ji_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_1.view(-1, 1),
+                    )
+                ),
+            ).sum()
+
+        # KEEPS the fractal structure as it is
         else:
             for i in range(100):
-                if i==0:
+                if i == 0:
                     with torch.no_grad():
-                        self.all_centroids=self.update_clusters_local()
-                        previous_centers=self.all_centroids
+                        self.all_centroids = self.update_clusters_local()
+                        previous_centers = self.all_centroids
                 else:
                     with torch.no_grad():
-                        self.all_centroids=self.update_clusters_local()
-                    if i%5==0:
-                        if self.pdist_tol1(previous_centers,self.all_centroids).sum()<1e-3:
+                        self.all_centroids = self.update_clusters_local()
+                    if i % 5 == 0:
+                        if (
+                            self.pdist_tol1(previous_centers, self.all_centroids).sum()
+                            < 1e-3
+                        ):
                             break
-                    previous_centers=self.all_centroids.detach()
-            self.all_centroids=self.update_clusters_local()
-            self.general_matrix=torch.sparse.FloatTensor(torch.cat((self.k_i.unsqueeze(0),self.N_j.unsqueeze(0)),0),torch.ones(self.N_j.shape[0]),torch.Size([self.total_K,self.input_size]))
+                    previous_centers = self.all_centroids.detach()
+            self.all_centroids = self.update_clusters_local()
+            self.general_matrix = torch.sparse.FloatTensor(
+                torch.cat((self.k_i.unsqueeze(0), self.N_j.unsqueeze(0)), 0),
+                torch.ones(self.N_j.shape[0]),
+                torch.Size([self.total_K, self.input_size]),
+            )
 
-            self.centroids_layer1=self.all_centroids[0:int(self.init_layer_split)]
-            self.first_centers=self.centroids_layer1.detach()
+            self.centroids_layer1 = self.all_centroids[0 : int(self.init_layer_split)]
+            self.first_centers = self.centroids_layer1.detach()
 
-            k_distance_first_layer=torch.exp(-0.5*torch.pdist(self.centroids_layer1)**2)
-                        
-            total_centroids=self.all_centroids[int(self.init_layer_split):]
-            
-            centroids_temp=self.centroids_layer1.reshape(-1,self.num_rel,self.true_latent_dim,2).permute(1,0,2,3)
-            centroids_temp_1=centroids_temp[:,:,:,0]
+            k_distance_first_layer = torch.exp(
+                -0.5 * torch.pdist(self.centroids_layer1) ** 2
+            )
 
-            centroids_temp_2=centroids_temp[:,:,:,1]
-            
-            l1_dist=torch.cdist(centroids_temp_1, centroids_temp_2)**2
-            
-            i_u,j_u=torch.triu_indices(self.centroids_layer1.shape[0],self.centroids_layer1.shape[0],1)
-            
-            self.l1_dist_up=torch.exp(-0.5*l1_dist[:,i_u,j_u])
-            self.l1_dist_lo=torch.exp(-0.5*l1_dist[:,j_u,i_u])
-            centroids_temp_sub=total_centroids.reshape(-1,self.num_rel,self.true_latent_dim,2).permute(1,0,2,3)
-            centroids_temp_sub_1=centroids_temp_sub[:,:,:,0]
-            centroids_temp_sub_2=centroids_temp_sub[:,:,:,1]
-            self.k_distance_sub11=torch.exp(-0.5*self.pdist(centroids_temp_sub_1.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,0,:],centroids_temp_sub_2.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,1,:])**2)
-            self.k_distance_sub12=torch.exp(-0.5*self.pdist(centroids_temp_sub_1.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,1,:],centroids_temp_sub_2.view(self.num_rel,-1,2,centroids_temp_sub_1.shape[-1])[:,:,0,:])**2)
+            total_centroids = self.all_centroids[int(self.init_layer_split) :]
 
-            ij_centroids=torch.cat((self.l1_dist_up,self.k_distance_sub11),1).view(-1)
-            ji_centroids=torch.cat((self.l1_dist_lo,self.k_distance_sub12),1).view(-1)
+            centroids_temp = self.centroids_layer1.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_1 = centroids_temp[:, :, :, 0]
 
-            self.sum_cl_idx_1=torch.sparse.mm(self.general_matrix,torch.exp(torch.clamp(self.alpha,max=1))).transpose(1,0).contiguous()
-            self.sum_cl_idx_2=torch.sparse.mm(self.general_matrix,torch.exp(torch.clamp(self.delta,max=1))).transpose(1,0).contiguous()
-            self.trail_mask=torch.arange(self.k_distance_sub11.shape[0]).repeat_interleave(self.final_idx[0].shape[0])*(self.final_idx.max()+1)
-            self.final_final_idx=self.final_idx.repeat(1,self.k_distance_sub11.shape[0])+self.trail_mask
-            
-            theta_approx_up=(torch.mm(self.sum_cl_idx_1.view(1,-1),(torch_sparse.spmm(self.final_final_idx,ij_centroids,self.k_distance_sub11.shape[0]*self.total_K,self.k_distance_sub11.shape[0]*self.total_K,self.sum_cl_idx_2.view(-1,1)))).sum())
-            theta_approx_low=(torch.mm(self.sum_cl_idx_2.view(1,-1),(torch_sparse.spmm(self.final_final_idx[[1,0]],ji_centroids,self.k_distance_sub11.shape[0]*self.total_K,self.k_distance_sub11.shape[0]*self.total_K,self.sum_cl_idx_1.view(-1,1)))).sum())
+            centroids_temp_2 = centroids_temp[:, :, :, 1]
+
+            l1_dist = torch.cdist(centroids_temp_1, centroids_temp_2) ** 2
+
+            i_u, j_u = torch.triu_indices(
+                self.centroids_layer1.shape[0], self.centroids_layer1.shape[0], 1
+            )
+
+            self.l1_dist_up = torch.exp(-0.5 * l1_dist[:, i_u, j_u])
+            self.l1_dist_lo = torch.exp(-0.5 * l1_dist[:, j_u, i_u])
+            centroids_temp_sub = total_centroids.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_sub_1 = centroids_temp_sub[:, :, :, 0]
+            centroids_temp_sub_2 = centroids_temp_sub[:, :, :, 1]
+            self.k_distance_sub11 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                )
+                ** 2
+            )
+            self.k_distance_sub12 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                )
+                ** 2
+            )
+
+            ij_centroids = torch.cat((self.l1_dist_up, self.k_distance_sub11), 1).view(
+                -1
+            )
+            ji_centroids = torch.cat((self.l1_dist_lo, self.k_distance_sub12), 1).view(
+                -1
+            )
+
+            self.sum_cl_idx_1 = (
+                torch.sparse.mm(
+                    self.general_matrix, torch.exp(torch.clamp(self.alpha, max=1))
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+            self.sum_cl_idx_2 = (
+                torch.sparse.mm(
+                    self.general_matrix, torch.exp(torch.clamp(self.delta, max=1))
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+            self.trail_mask = torch.arange(
+                self.k_distance_sub11.shape[0]
+            ).repeat_interleave(self.final_idx[0].shape[0]) * (self.final_idx.max() + 1)
+            self.final_final_idx = (
+                self.final_idx.repeat(1, self.k_distance_sub11.shape[0])
+                + self.trail_mask
+            )
+
+            theta_approx_up = torch.mm(
+                self.sum_cl_idx_1.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx,
+                        ij_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_2.view(-1, 1),
+                    )
+                ),
+            ).sum()
+            theta_approx_low = torch.mm(
+                self.sum_cl_idx_2.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx[[1, 0]],
+                        ji_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_1.view(-1, 1),
+                    )
+                ),
+            ).sum()
 
         # calculate approximation
-        theta_approx=theta_approx_up+theta_approx_low
-            
+        theta_approx = theta_approx_up + theta_approx_low
+
         return theta_approx
- 
-                
+
     def update_clusters_local(self):
-       
-       
-        z = torch.zeros(self.total_K, self.latent_dim,device=self.device)
-        o = torch.zeros(self.total_K,device=self.device)
+        z = torch.zeros(self.total_K, self.latent_dim, device=self.device)
+        o = torch.zeros(self.total_K, device=self.device)
 
-        idx=torch.ones(self.input_size,device=self.device).bool()
-        z=z.index_add(0, self.k_i, self.latent_z[self.N_j])
-        o=o.index_add(0, self.k_i, idx[self.N_j].float())
- 
-        centroids=torch.mul(z,(1/(o+1e-06)).unsqueeze(-1))
+        idx = torch.ones(self.input_size, device=self.device).bool()
+        z = z.index_add(0, self.k_i, self.latent_z[self.N_j])
+        o = o.index_add(0, self.k_i, idx[self.N_j].float())
 
+        centroids = torch.mul(z, (1 / (o + 1e-06)).unsqueeze(-1))
 
         return centroids
 
     def local_likelihood(self):
-        '''
+        """
 
         Parameters
         ----------
@@ -322,21 +581,31 @@ class SHKGE(nn.Module,Hierarchy):
         -------
         Explicit calculation over the box of a specific centroid
 
-        '''
-     
-        block_pdist=torch.cdist(self.latent_z_RW[self.analytical_i,:,:,0],self.latent_z_RW[self.analytical_j,:,:,1])**2+1e-08
-        
+        """
+
+        block_pdist = (
+            torch.cdist(
+                self.latent_z_RW[self.analytical_i, :, :, 0],
+                self.latent_z_RW[self.analytical_j, :, :, 1],
+            )
+            ** 2
+            + 1e-08
+        )
+
         ## Block kmeans analytically#########################################################################################################
-        bias_analytical=(torch.clamp(self.delta[self.analytical_j].permute(1,0).unsqueeze(1),max=1)+torch.clamp(self.alpha[self.analytical_i].permute(1,0),max=1)).permute(2,1,0)
-        
-        lambda_block=-0.5*block_pdist+bias_analytical
-        an_lik=torch.exp(lambda_block).sum()
+        bias_analytical = (
+            torch.clamp(self.delta[self.analytical_j].permute(1, 0).unsqueeze(1), max=1)
+            + torch.clamp(self.alpha[self.analytical_i].permute(1, 0), max=1)
+        ).permute(2, 1, 0)
+
+        lambda_block = -0.5 * block_pdist + bias_analytical
+        an_lik = torch.exp(lambda_block).sum()
 
         return an_lik
-           
-    #introduce the likelihood function containing the two extra biases delta_i and alpha_j
-    def HKGE_likelihood_bias(self,epoch):
-        '''
+
+    # introduce the likelihood function containing the two extra biases delta_i and alpha_j
+    def HKGE_likelihood_bias(self, epoch):
+        """
 
         Parameters
         ----------
@@ -351,42 +620,45 @@ class SHKGE(nn.Module,Hierarchy):
         -------
         None.
 
-        '''
-        self.epoch=epoch
-        
-     
+        """
+        self.epoch = epoch
+
         zv = torch.matmul(self.__z, self.__V)
         zq = torch.matmul(self.__z, self.__Q)
-        z = torch.concatenate((zv,zq),dim=2).reshape(self.input_size, self.latent_dim) 
-        
-        self.latent_z=z
-        
-        self.latent_z_RW=self.latent_z.reshape(-1,self.num_rel,self.true_latent_dim,2)
+        z = torch.concatenate((zv, zq), dim=2).reshape(self.input_size, self.latent_dim)
 
-        thetas=self.approximation_blocks()
-        
-        analytical_blocks_likelihood=self.local_likelihood()
-                
-        z_pdist=(((self.latent_z_RW[self.sparse_i_idx,self.relations,:,0]-self.latent_z_RW[self.sparse_j_idx,self.relations,:,1]+1e-06)**2).sum(-1))
-        
-####################################################################################################################################
-                            
-        #take the sampled matrix indices in order to index delta_i and alpha_j correctly and in agreement with the previous
-        #remember the indexing of the z_pdist vector
-                
-        logit_u=-0.5*z_pdist+torch.clamp(self.alpha[self.sparse_i_idx,self.relations],max=1)+torch.clamp(self.delta[self.sparse_j_idx,self.relations],max=1)
+        self.latent_z = z
 
-        log_likelihood_sparse=torch.sum(logit_u)-thetas-analytical_blocks_likelihood
-        
-                        
+        self.latent_z_RW = self.latent_z.reshape(
+            -1, self.num_rel, self.true_latent_dim, 2
+        )
+
+        thetas = self.approximation_blocks()
+
+        analytical_blocks_likelihood = self.local_likelihood()
+
+        z_pdist = (
+            (
+                self.latent_z_RW[self.sparse_i_idx, self.relations, :, 0]
+                - self.latent_z_RW[self.sparse_j_idx, self.relations, :, 1]
+                + 1e-06
+            )
+            ** 2
+        ).sum(-1)
+
+        ####################################################################################################################################
+
+        # take the sampled matrix indices in order to index delta_i and alpha_j correctly and in agreement with the previous
+        # remember the indexing of the z_pdist vector
+
+        logit_u = (
+            -0.5 * z_pdist
+            + torch.clamp(self.alpha[self.sparse_i_idx, self.relations], max=1)
+            + torch.clamp(self.delta[self.sparse_j_idx, self.relations], max=1)
+        )
+
+        log_likelihood_sparse = (
+            torch.sum(logit_u) - thetas - analytical_blocks_likelihood
+        )
+
         return log_likelihood_sparse
-    
-    
-   
-    
-    
-    
-  
-   
-   
-    
