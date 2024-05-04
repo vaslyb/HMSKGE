@@ -186,8 +186,10 @@ class Baselines(torch.nn.Module):
                     second_term = eta.sum()
                 else:
                     second_term = torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()).sum()
-
-            loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
+            if(self.__strategy=="batced_case_control"):
+                loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
+            else:
+                loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
             
         return loss
 
@@ -254,7 +256,10 @@ class Baselines(torch.nn.Module):
                 second_term = (torch.exp(torch.matmul(torch.matmul(e.unsqueeze(1),r.permute(1,0,2)),e_t.unsqueeze(2)).squeeze()) * self.__weights_per_sample).sum()          
             
             # Loss = - A*eRe^T + exp(eRe^T) 
-            loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
+            if(self.__strategy=="batched_case_control"):
+                loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
+            else:
+                loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
             
         return loss
 
@@ -310,7 +315,7 @@ class Baselines(torch.nn.Module):
             else:
                 eta = - (1/2)*(torch.square(torch.norm(torch.matmul(z.unsqueeze(1),v).squeeze(1)-torch.matmul(z_t.unsqueeze(1),q).squeeze(1), p=2,dim=1)))
 
-            if(self.__strategy=="case_control"):
+            if(self.__strategy=="case_control" or self.__strategy=="batched_case_control"):
                 second_term = (torch.exp(eta) * self.__weights_per_sample).sum() 
             else:
                 second_term = torch.exp(eta).sum()
@@ -318,7 +323,10 @@ class Baselines(torch.nn.Module):
             # plt.figure()
             # plt.scatter(self.__z.detach().numpy()[:, 0], self.__z.detach().numpy()[:, 1], c=f'C2', s=10)
             # plt.show()
-            loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
+            if(self.__strategy=="batched_case_control"):
+                loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
+            else:
+                loss = (-first_term + second_term) /  ((self.__nodes_num**2)*self.__relations_num)
 
         return loss
         
