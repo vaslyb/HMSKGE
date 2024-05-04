@@ -209,7 +209,7 @@ class Baselines(torch.nn.Module):
             if(self.__random_effect):
                 beta = self.__beta if nodes is None else torch.index_select(self.__beta, index=nodes, dim=0)
                 gamma = self.__gamma if nodes is None else torch.index_select(self.__gamma, index=nodes, dim=0)
-                beta_gamma = (torch.clamp(beta.unsqueeze(1),max=1) + torch.clamp(gamma.unsqueeze(0),max-1)).permute(0,2,1)
+                beta_gamma = (torch.clamp(beta.unsqueeze(1),max=1) + torch.clamp(gamma.unsqueeze(0),max=1)).permute(0,2,1)
                 eta = eta + beta_gamma
                 
             # A * eRe^T
