@@ -186,7 +186,7 @@ class Baselines(torch.nn.Module):
                     second_term = eta.sum()
                 else:
                     second_term = torch.nn.Softplus()(torch.matmul(torch.matmul(e.unsqueeze(1), r.permute(1,0,2)), e_t.unsqueeze(2)).squeeze()).sum()
-            if(self.__strategy=="batced_case_control"):
+            if(self.__strategy=="batched_case_control"):
                 loss = (-first_term + second_term) / ((self.__batch_size**2)*self.__relations_num)
             else:
                 loss = (-first_term + second_term) / ((self.__nodes_num**2)*self.__relations_num)
