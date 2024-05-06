@@ -64,11 +64,11 @@ class SHKGE(nn.Module, Hierarchy):
         self.scaling_factor = nn.Parameter(torch.randn(1, device=device))
         self.latent_dim = latent_dim
         self.initialization = 1
-        self.alpha = nn.Parameter(
+        self.beta = nn.Parameter(
             2 * torch.rand(size=(self.input_size, self.num_rel), device=device) - 1,
             requires_grad=True,
         )
-        self.delta = nn.Parameter(
+        self.gamma = nn.Parameter(
             2 * torch.rand(size=(self.input_size, self.num_rel), device=device) - 1,
             requires_grad=True,
         )
@@ -221,9 +221,9 @@ class SHKGE(nn.Module, Hierarchy):
             )
             plt.axis("off")
             plt.savefig(
-                f"adjacency_matrix_{relation}.png", bbox_inches="tight", pad_inches=0
+               plot_path + f"/adjacency_matrix_{relation}.png", bbox_inches="tight", pad_inches=0
             )
-            plt.show()
+            plt.clf()
 
     def save(self, path):
         print("- Model file is saving.")
@@ -259,7 +259,7 @@ class SHKGE(nn.Module, Hierarchy):
         return losses, None
 
     def get_params(self):
-        return self.__z, None, self.__V, self.__Q, self.alpha, self.delta
+        return self.__z, 1, self.latent_z_RW[:,:,:,0], self.latent_z_RW[:,:,:,1], self.beta, self.gamma
 
     def approximation_blocks(self):
         # UPDATE the fractal structure some epochs
@@ -377,14 +377,14 @@ class SHKGE(nn.Module, Hierarchy):
 
             self.sum_cl_idx_1 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.alpha, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=1))
                 )
                 .transpose(1, 0)
                 .contiguous()
             )
             self.sum_cl_idx_2 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.delta, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=1))
                 )
                 .transpose(1, 0)
                 .contiguous()
@@ -509,14 +509,14 @@ class SHKGE(nn.Module, Hierarchy):
 
             self.sum_cl_idx_1 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.alpha, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=1))
                 )
                 .transpose(1, 0)
                 .contiguous()
             )
             self.sum_cl_idx_2 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.delta, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=1))
                 )
                 .transpose(1, 0)
                 .contiguous()
@@ -595,8 +595,8 @@ class SHKGE(nn.Module, Hierarchy):
 
         ## Block kmeans analytically#########################################################################################################
         bias_analytical = (
-            torch.clamp(self.delta[self.analytical_j].permute(1, 0).unsqueeze(1), max=1)
-            + torch.clamp(self.alpha[self.analytical_i].permute(1, 0), max=1)
+            torch.clamp(self.gamma[self.analytical_j].permute(1, 0).unsqueeze(1), max=1)
+            + torch.clamp(self.beta[self.analytical_i].permute(1, 0), max=1)
         ).permute(2, 1, 0)
 
         lambda_block = -0.5 * block_pdist + bias_analytical
@@ -654,8 +654,8 @@ class SHKGE(nn.Module, Hierarchy):
 
         logit_u = (
             -0.5 * z_pdist
-            + torch.clamp(self.alpha[self.sparse_i_idx, self.relations], max=1)
-            + torch.clamp(self.delta[self.sparse_j_idx, self.relations], max=1)
+            + torch.clamp(self.beta[self.sparse_i_idx, self.relations], max=1)
+            + torch.clamp(self.gamma[self.sparse_j_idx, self.relations], max=1)
         )
 
         log_likelihood_sparse = (
