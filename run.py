@@ -338,7 +338,7 @@ def process_cv(args):
 
                         print("Fold: ", num_fold)
                         # Initialize the model
-                        if args.likelihood != "HBKGE":
+                        if args.likelihood != "hbkge":
                             model = Baselines(
                                 edges=edges_train_fold,
                                 dim=dim,
@@ -464,7 +464,7 @@ def process_cv(args):
 
     # Run the model with the best hyperparameters
     # Initialize the model
-    if args.likelihood != "HBKGE":
+    if args.likelihood != "hbkge":
         model = Baselines(
             edges=edges_train,
             dim=best_dim,
@@ -575,7 +575,7 @@ def process_train_test(args):
         split_data(args)
     )
     # Initialize the model
-    if args.likelihood != "HBKGE":
+    if args.likelihood != "hbkge":
         model = Baselines(
             edges=edges_train,
             dim=dim,
