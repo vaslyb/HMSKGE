@@ -8,7 +8,8 @@ import os
 import time
 import matplotlib.pyplot as plt
 
-class SHKGE(nn.Module, Hierarchy):
+
+class HBKGE(nn.Module, Hierarchy):
     def __init__(
         self,
         data,
@@ -35,7 +36,7 @@ class SHKGE(nn.Module, Hierarchy):
         RH=25,
         seed=44,
     ):
-        super(SHKGE, self).__init__()
+        super(HBKGE, self).__init__()
         Hierarchy.__init__(
             self,
             minimum_points=3
@@ -163,67 +164,87 @@ class SHKGE(nn.Module, Hierarchy):
             sp_j = self.sparse_j_idx[mask]
 
             # uncolored
-            # sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
-            # sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()])
-            # plt.scatter(sp_i, sp_j, s=1, c="black", marker="s", alpha=0.5)
-            # plt.axis("off")  # Turn off axes
-            # plt.savefig(
-            #     f"adjacency_matrix_{relation}.png", bbox_inches="tight", pad_inches=0
-            # )  # Save with tight bounding box
-
-            # colored
-            nodes_i = {}
-            nodes_j = {}
-            sp_i = [sortded_idx[node] for node in sp_i.tolist()]
-            sp_j = [sortded_idx[node] for node in sp_j.tolist()]
-            for iter in range(-1, len(clus)):
-                nodes_i[iter] = []
-                nodes_j[iter] = []
-            for iter in range(len(sp_i)):
-                if clust_node[sp_i[iter]] == clust_node[sp_j[iter]]:
-                    cluster_id = clust_node[sp_i[iter]]
-                    nodes_i[cluster_id].append(sp_i[iter])
-                    nodes_j[cluster_id].append(sp_j[iter])
-                else:
-                    nodes_i[-1].append(sp_i[iter])
-                    nodes_j[-1].append(sp_j[iter])
-            color_palette = [
-                "#124076",
-                "#7F9F80",
-                "#F9E897",
-                "#FFC374",
-                "#A52A2A",
-                "#800080",
-                "#008080",
-                "#FF69B4",
-                "#FFFF00",
-                "#FF4500",
-                "#4169E1",
-                "#32CD32",
-                "#800000",
-                "#000000",
-            ]
-            rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
-            all_nodes_i = []
-            all_nodes_j = []
-            all_colors = []
-            for cluster in clus:
-                all_nodes_i.extend(nodes_i[cluster.item()])
-                all_nodes_j.extend(nodes_j[cluster.item()])
-                all_colors.extend(
-                    [rgb_colors[cluster.item()]] * len(nodes_i[cluster.item()])
-                )
-            all_nodes_i.extend(nodes_i[-1])
-            all_nodes_j.extend(nodes_j[-1])
-            all_colors.extend([rgb_colors[-1]] * len(nodes_i[-1]))
-            plt.scatter(
-                all_nodes_i, all_nodes_j, s=1, c=all_colors, marker="s", alpha=0.5
-            )
-            plt.axis("off")
+            sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
+            sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()])
+            plt.scatter(sp_i, sp_j, s=5, c="black", marker="s", alpha=0.8)
+            plt.axis("off")  # Turn off axes
             plt.savefig(
-               plot_path + f"/adjacency_matrix_{relation}.png", bbox_inches="tight", pad_inches=0
+                plot_path + f"/adjacency_matrix_{relation}.png",
+                bbox_inches="tight",
+                pad_inches=0,
             )
             plt.clf()
+        z_V=self.latent_z_RW[:,:,:,0].detach().cpu().numpy()
+        for i in range(z_V.shape[1]):
+            A=torch.zeros(self.input_size,self.input_size)
+
+            mask=(self.num_rel==i)
+            sp_i=self.sparse_i_idx[mask]
+            sp_j=self.sparse_j_idx[mask]
+            A[sp_i,sp_j]=1
+
+            idx=self.general_cl_id[0].argsort()
+            print(idx)
+            plt.spy(A[:,idx][idx,:].numpy())
+            plt.savefig(
+                plot_path + f"/adjacency_matrix_{relation}_2.png",
+                bbox_inches="tight",
+                pad_inches=0,
+            )            # colored
+            # nodes_i = {}
+            # nodes_j = {}
+            # sp_i = [sortded_idx[node] for node in sp_i.tolist()]
+            # sp_j = [sortded_idx[node] for node in sp_j.tolist()]
+            # for iter in range(-1, len(clus)):
+            #     nodes_i[iter] = []
+            #     nodes_j[iter] = []
+            # for iter in range(len(sp_i)):
+            #     if clust_node[sp_i[iter]] == clust_node[sp_j[iter]]:
+            #         cluster_id = clust_node[sp_i[iter]]
+            #         nodes_i[cluster_id].append(sp_i[iter])
+            #         nodes_j[cluster_id].append(sp_j[iter])
+            #     else:
+            #         nodes_i[-1].append(sp_i[iter])
+            #         nodes_j[-1].append(sp_j[iter])
+            # color_palette = [
+            #     "#124076",
+            #     "#7F9F80",
+            #     "#F9E897",
+            #     "#FFC374",
+            #     "#A52A2A",
+            #     "#800080",
+            #     "#008080",
+            #     "#FF69B4",
+            #     "#FFFF00",
+            #     "#FF4500",
+            #     "#4169E1",
+            #     "#32CD32",
+            #     "#800000",
+            #     "#000000",
+            # ]
+            # rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
+            # all_nodes_i = []
+            # all_nodes_j = []
+            # all_colors = []
+            # for cluster in clus:
+            #     all_nodes_i.extend(nodes_i[cluster.item()])
+            #     all_nodes_j.extend(nodes_j[cluster.item()])
+            #     all_colors.extend(
+            #         [rgb_colors[cluster.item()]] * len(nodes_i[cluster.item()])
+            #     )
+            # all_nodes_i.extend(nodes_i[-1])
+            # all_nodes_j.extend(nodes_j[-1])
+            # all_colors.extend([rgb_colors[-1]] * len(nodes_i[-1]))
+            # plt.scatter(
+            #     all_nodes_i, all_nodes_j, s=5, c=all_colors, marker="s", alpha=0.8
+            # )
+            # plt.axis("off")
+            # plt.savefig(
+            #     plot_path + f"/adjacency_matrix_{relation}.png",
+            #     bbox_inches="tight",
+            #     pad_inches=0,
+            # )
+            # plt.clf()
 
     def save(self, path):
         print("- Model file is saving.")
@@ -259,7 +280,14 @@ class SHKGE(nn.Module, Hierarchy):
         return losses, None
 
     def get_params(self):
-        return self.__z, 1, self.latent_z_RW[:,:,:,0], self.latent_z_RW[:,:,:,1], self.beta, self.gamma
+        return (
+            self.__z,
+            1,
+            self.latent_z_RW[:, :, :, 0],
+            self.latent_z_RW[:, :, :, 1],
+            self.beta,
+            self.gamma,
+        )
 
     def approximation_blocks(self):
         # UPDATE the fractal structure some epochs
@@ -626,13 +654,11 @@ class SHKGE(nn.Module, Hierarchy):
 
         zv = torch.matmul(self.__z, self.__V)
         zq = torch.matmul(self.__z, self.__Q)
-        z = torch.concatenate((zv, zq), dim=2).reshape(self.input_size, self.latent_dim)
-
-        self.latent_z = z
-
-        self.latent_z_RW = self.latent_z.reshape(
-            -1, self.num_rel, self.true_latent_dim, 2
+        self.latent_z = torch.cat(
+            (torch.flatten(zv.permute(1, 0, 2),start_dim=1,end_dim=2), torch.flatten(zq.permute(1, 0, 2),start_dim=1,end_dim=2)), dim=1
         )
+        self.latent_z = z = torch.concatenate((zv,zq),dim=2).reshape(self.input_size, self.latent_dim)         
+        self.latent_z_RW=self.latent_z.reshape(-1,self.num_rel,self.true_latent_dim,2)
 
         thetas = self.approximation_blocks()
 
