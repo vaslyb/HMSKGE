@@ -255,6 +255,8 @@ class HBKGE(nn.Module, Hierarchy):
             "lr": self.lr,
             "epoch_num": self.epochs,
             "device": self.device,
+            "strategy": "HBKGE",
+            "dataset":path
         }
 
         torch.save([kwargs, self.state_dict()], path + "/model.pt")

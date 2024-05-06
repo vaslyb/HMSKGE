@@ -740,6 +740,9 @@ class Baselines(torch.nn.Module):
             "batch_size": self.__batch_size,
             "spe": self.__steps_per_epoch,
             "device": self.__device,
+            "dataset": path,
+            "likelihood": self.__likelihood_type,
+            "effect": self.__random_effect
         }
 
         torch.save([kwargs, self.state_dict()], path + "/model.pt")
