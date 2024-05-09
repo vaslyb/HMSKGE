@@ -268,7 +268,7 @@ class HBKGE(nn.Module, Hierarchy):
     def get_params(self):
         return (
             self.__z,
-            1,
+            torch.zeros(1),
             self.latent_z_RW[:, :, :, 0],
             self.latent_z_RW[:, :, :, 1],
             self.beta,

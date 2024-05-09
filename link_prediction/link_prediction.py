@@ -2,7 +2,7 @@ from sklearn.metrics import roc_auc_score, precision_recall_curve, auc
 import os
 import pickle
 import torch
-from graphbase.graphbase import *
+from graphbase.graphbase import GraphBase
 
 
 class LinkPrediction(GraphBase):
@@ -83,7 +83,7 @@ class LinkPrediction(GraphBase):
         gamma=None,
     ):
         edges = torch.tensor(edges).t()
-        if embedding_relation == 1:
+        if embedding_relation is not None and embedding_V is not None:
             beta = beta[edges[0], edges[1]]
             gamma = gamma[edges[2], edges[1]]
             zv = embedding_V[edges[0], edges[1], :]
@@ -95,16 +95,16 @@ class LinkPrediction(GraphBase):
             ).tolist()
 
         else:
-            if beta != None:
+            if beta is not None:
                 beta = beta[edges[0], edges[1]]
                 gamma = gamma[edges[2], edges[1]]
 
-            if embedding_V == None:
+            if embedding_V is None:
                 # Calculating ei*Rij*ej^T for each edge
                 e = torch.index_select(embedding_entity, 0, edges[0])
                 e_t = torch.index_select(embedding_entity, 0, edges[2])
                 r = torch.index_select(embedding_relation, 1, edges[1])
-                if beta != None:
+                if beta is not None:
                     features = (
                         torch.matmul(
                             torch.matmul(e.unsqueeze(1), r.permute(1, 0, 2)),
@@ -128,7 +128,7 @@ class LinkPrediction(GraphBase):
                 z_t = torch.index_select(embedding_entity, 0, edges[2])
                 q = torch.index_select(embedding_Q, 0, edges[1])
                 v = torch.index_select(embedding_V, 0, edges[1])
-                if beta != None:
+                if beta is not None:
                     features = (
                         -(1 / 2)
                         * (
@@ -183,12 +183,12 @@ class LinkPrediction(GraphBase):
     ):
         # Calculate the metrics of our model
         pos_test_samples = [
-            test_samples[i] for i in range(len(test_labels)) if test_labels[i] == True
+            test_samples[i] for i in range(len(test_labels)) if test_labels[i]
         ]
         pos_train_samples = [
             train_samples[i]
             for i in range(len(train_labels))
-            if train_labels[i] == True
+            if train_labels[i]
         ]
         rank1 = list()
         rank2 = list()
@@ -205,7 +205,7 @@ class LinkPrediction(GraphBase):
                 for x in pos_train_samples
                 if x[0] == sample[0] and x[1] == sample[1] and x[2] != sample[2]
             ]
-            if embedding_relation == 1:
+            if embedding_relation is not None and embedding_V is not None:
                 entity = size * [sample[0]]
                 relation = size * [sample[1]]
                 entity_t = size * [sample[2]]
@@ -238,7 +238,7 @@ class LinkPrediction(GraphBase):
                     + beta2
                 )
             else:
-                if beta != None:
+                if beta is not None:
                     entity = size * [sample[0]]
                     relation = size * [sample[1]]
                     entity_t = size * [sample[2]]
@@ -249,7 +249,7 @@ class LinkPrediction(GraphBase):
                     beta2 = beta[:, sample[1]]
                     gamma2 = gamma[entity_t, relation]
 
-                if embedding_V == None:
+                if embedding_V is None:
                     # Calculate the values for (i,k,*)
                     e = embedding_entity[sample[0]].repeat(size, 1)
                     r = (
@@ -258,7 +258,7 @@ class LinkPrediction(GraphBase):
                         .repeat(1, size, 1)
                     )
                     e_t = embedding_entity
-                    if beta != None:
+                    if beta is not None:
                         val1 = (
                             torch.matmul(
                                 torch.matmul(e.unsqueeze(1), r.permute(1, 0, 2)),
@@ -276,7 +276,7 @@ class LinkPrediction(GraphBase):
                     e = embedding_entity
                     e_t = embedding_entity[sample[2]].repeat(size, 1)
 
-                    if beta != None:
+                    if beta is not None:
                         val2 = (
                             torch.matmul(
                                 torch.matmul(e.unsqueeze(1), r.permute(1, 0, 2)),
@@ -297,7 +297,7 @@ class LinkPrediction(GraphBase):
                     v = embedding_V[sample[1], :, :].unsqueeze(0).repeat(size, 1, 1)
                     z_t = embedding_entity
 
-                    if beta != None:
+                    if beta is not None:
                         val1 = (
                             -(1 / 2)
                             * (
@@ -329,7 +329,7 @@ class LinkPrediction(GraphBase):
                     z = embedding_entity
                     z_t = embedding_entity[sample[2]].repeat(size, 1)
 
-                    if beta != None:
+                    if beta is not None:
                         val2 = (
                             -(1 / 2)
                             * (
@@ -366,11 +366,11 @@ class LinkPrediction(GraphBase):
             val2 = val2[mask2]
             count_list_sample2 = [x for x in pos_train_object if x < sample[2]]
             count_below_sample2 = (
-                0 if count_list_sample2 == False else len(count_list_sample2)
+                0 if not count_list_sample2 else len(count_list_sample2)
             )
             count_list_sample0 = [x for x in pos_train_subject if x < sample[0]]
             count_below_sample0 = (
-                0 if count_list_sample0 == False else len(count_list_sample0)
+                0 if not count_list_sample0 else len(count_list_sample0)
             )
             sample2, sample0 = (
                 sample[2] - count_below_sample2,
@@ -432,7 +432,7 @@ class LinkPrediction(GraphBase):
     ):
         # Checks if we apply cv or not
         if fold == 0:
-            if embedding_V != None:
+            if embedding_V is not None:
                 embedding_V = torch.load(embedding_V)
                 embedding_Q = torch.load(embedding_Q)
                 embedding_entity = torch.load(embedding_entity)
@@ -440,7 +440,7 @@ class LinkPrediction(GraphBase):
                 embedding_entity = torch.load(embedding_entity)
                 embedding_relation = torch.load(embedding_relation)
             # Checks if we apply random effects or not
-            if beta != None:
+            if beta is not None:
                 beta = torch.load(beta)
                 gamma = torch.load(gamma)
 
@@ -456,7 +456,7 @@ class LinkPrediction(GraphBase):
                 gamma=gamma,
             )
 
-            if train_samples != None:
+            if train_samples is not None:
                 train_preds = self.__extract_scalar_from_embeddings(
                     edges=train_samples,
                     embedding_entity=embedding_entity,
@@ -481,7 +481,7 @@ class LinkPrediction(GraphBase):
             )
 
         scores = dict()
-        if train_samples != None:
+        if train_samples is not None:
             train_roc = roc_auc_score(y_true=train_labels, y_score=train_preds)
             print("Train ROC-AUC result: ", train_roc)
             scores["Train ROC-AUC"] = train_roc
