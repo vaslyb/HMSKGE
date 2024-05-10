@@ -26,7 +26,6 @@ def parse_arguments():
         "--likelihood",
         type=str,
         choices=["bernoulli", "ldm", "poisson", "hbkge"],
-        required=True,
         default = "bernoulli",
         help="The propability function"
     )
@@ -106,12 +105,12 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "--dataset", type=str, required=True, help="Direcotry of the dataset", default="../data/kinships/"
+        "--dataset", type=str, required=False, help="Direcotry of the dataset", default="../data/kinships/"
     )
     parser.add_argument(
         "--save_path",
         type=str,
-        required=True,
+        required=False,
         default="../results/kinships/",
         help="Path to save the model, the embeddings and the plot"
     )
