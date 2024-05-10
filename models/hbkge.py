@@ -638,12 +638,10 @@ class HBKGE(nn.Module, Hierarchy):
         """
         self.epoch = epoch
 
-        zv = torch.matmul(self.__z, self.__V)
-        zq = torch.matmul(self.__z, self.__Q)
-
-        self.latent_z = torch.concatenate((zv,zq),dim=2).reshape(self.input_size, self.latent_dim)         
-        self.latent_z_RW=self.latent_z.reshape(-1,self.num_rel,self.true_latent_dim,2)
-
+        zv = torch.matmul(self.__z, self.__V).permute(1,0,2)
+        zq = torch.matmul(self.__z, self.__Q).permute(1,0,2)
+        self.latent_z = torch.concatenate((torch.flatten(zv,1,2),torch.flatten(zq,1,2)),dim=1)
+        self.latent_z_RW = torch.stack((zv,zq),dim=-1)
         thetas = self.approximation_blocks()
 
         analytical_blocks_likelihood = self.local_likelihood()

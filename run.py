@@ -134,7 +134,7 @@ def parse_arguments():
         "--lr", type=float, default=0.1, required=False, help="Learning rate"
     )
     subparsers = parser.add_subparsers(
-        help="the name of the procedure", dest="procedure"
+        help="the name of the procedure", dest="procedure",title = "procedure"
     )
 
     # Training mode
@@ -164,6 +164,7 @@ def parse_arguments():
         required=False,
         help="If we evaluate the model on the testing set",
     )
+
     return parser.parse_args()
 
 
