@@ -39,10 +39,8 @@ class HBKGE(nn.Module, Hierarchy):
         super(HBKGE, self).__init__()
         Hierarchy.__init__(
             self,
-            minimum_points=3
-            * int(data.shape[0] / (data.shape[0] / np.log(data.shape[0]))),
-            init_layer_split=3
-            * torch.round(torch.log(torch.tensor(data.shape[0]).float())),
+            minimum_points= int(data.shape[0] / (data.shape[0] / np.log(data.shape[0]))),
+            init_layer_split=torch.floor(torch.log(torch.tensor(data.shape[0]).float())),
         )
         torch.cuda.manual_seed_all(seed)
         torch.manual_seed(seed)

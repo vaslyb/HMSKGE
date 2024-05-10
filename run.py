@@ -133,6 +133,16 @@ def parse_arguments():
     parser.add_argument(
         "--lr", type=float, default=0.1, required=False, help="Learning rate"
     )
+    parser.add_argument(
+        "--procedure", type=str, default="train_test", required=False, help="the name of the procedure if not  given"
+    )
+    parser.add_argument(
+        "--eval",
+        type=float,
+        default=0.0,
+        required=False,
+        help="If we evaluate the model on the testing set",
+    )
     subparsers = parser.add_subparsers(
         help="the name of the procedure", dest="procedure",title = "procedure"
     )
