@@ -2,11 +2,12 @@ import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
 from models.hbkge import HBKGE
 from models.baselines import Baselines
-from link_prediction.link_prediction import *
+from link_prediction.link_prediction import LinkPrediction
 import json
 import pickle
 import networkx as nx
 import gc
+import os
 
 # Global control for device
 CUDA = True
@@ -26,7 +27,8 @@ def parse_arguments():
         type=str,
         choices=["bernoulli", "ldm", "poisson", "hbkge"],
         required=True,
-        help="The propability function",
+        default = "bernoulli",
+        help="The propability function"
     )
     parser.add_argument(
         "--triplet", type=int, default=1, required=False, help="Datatype"
@@ -104,13 +106,14 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "--dataset", type=str, required=True, help="Direcotry of the dataset"
+        "--dataset", type=str, required=True, help="Direcotry of the dataset", default="../data/kinships/"
     )
     parser.add_argument(
         "--save_path",
         type=str,
         required=True,
-        help="Path to save the model, the embeddings and the plot",
+        default="../results/kinships/",
+        help="Path to save the model, the embeddings and the plot"
     )
     parser.add_argument(
         "--dim",
