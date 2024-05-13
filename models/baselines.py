@@ -2,8 +2,7 @@ import torch
 import math
 import time
 import os
-import plotly.graph_objects as go
-
+import matplotlib.pyplot as plt
 
 class Baselines(torch.nn.Module):
     def __init__(
@@ -742,7 +741,7 @@ class Baselines(torch.nn.Module):
             "device": self.__device,
             "dataset": path,
             "likelihood": self.__likelihood_type,
-            "effect": self.__random_effect,
+            "effect": self.__random_effect
         }
 
         torch.save([kwargs, self.state_dict()], path + "/model.pt")
@@ -751,17 +750,19 @@ class Baselines(torch.nn.Module):
     def plot(self, loss_values, plot_path):
         epochs = list(range(1, len(loss_values) + 1))
 
-        fig = go.Figure(data=go.Scatter(x=epochs, y=loss_values, mode="lines"))
-        fig.update_layout(
-            title="Loss Over Epochs", xaxis_title="Epochs", yaxis_title="Loss"
-        )
+        plt.plot(epochs, loss_values)
+        plt.title('Loss Over Epochs')
+        plt.xlabel('Epochs')
+        plt.ylabel('Loss')
 
+        # Create a new directory if it doesn't exist
         new_directory = plot_path.split("loss.png")[0]
         if not os.path.exists(new_directory):
             os.makedirs(new_directory)
 
         # Save the figure as a PNG file
-        fig.write_image(new_directory + "loss.png")
+        plt.savefig(new_directory + "loss.png")
+        plt.show()
 
     # Batch training
     def __train_one_batch(self):
