@@ -155,11 +155,26 @@ class HBKGE(nn.Module, Hierarchy):
         clust_node = dict(
             zip(range(len(idx.tolist())), self.general_cl_id[0][idx].tolist())
         )
-        clus, clus_num = torch.unique(self.general_cl_id[0], return_counts=True)
+        clus, _ = torch.unique(self.general_cl_id[0], return_counts=True)
+        
+        if not os.path.exists(plot_path + "./clustered/"):
+            os.makedirs(plot_path + "./clustered/")
+        if not os.path.exists(plot_path + "./raw/"):
+            os.makedirs(plot_path + "./raw/")  
+                      
         for relation in range(self.num_rel):
             mask = self.relations == relation
             sp_i = self.sparse_i_idx[mask]
             sp_j = self.sparse_j_idx[mask]
+
+            plt.scatter(sp_i.tolist(), sp_j.tolist(), s=5, c="black", marker="s", alpha=0.8)
+            plt.axis("off")  # Turn off axes
+            plt.savefig(
+                plot_path + f"./raw/adjacency_matrix_{relation}.png",
+                bbox_inches="tight",
+                pad_inches=0,
+            )
+            plt.clf()
 
         #     # uncolored
         #     sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
@@ -217,12 +232,13 @@ class HBKGE(nn.Module, Hierarchy):
             all_nodes_i.extend(nodes_i[-1])
             all_nodes_j.extend(nodes_j[-1])
             all_colors.extend([rgb_colors[-1]] * len(nodes_i[-1]))
+        
             plt.scatter(
                 all_nodes_i, all_nodes_j, s=5, c=all_colors, marker="s", alpha=0.8
             )
             plt.axis("off")
             plt.savefig(
-                plot_path + f"/adjacency_matrix_{relation}.png",
+                plot_path + f"./clustered/adjacency_matrix_{relation}.png",
                 bbox_inches="tight",
                 pad_inches=0,
             )
