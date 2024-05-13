@@ -8,7 +8,7 @@ class Hierarchy():
         self.minimum_points=minimum_points
         self.init_layer_split=init_layer_split
         self.thetas=[]
-        self.max_layers=init_layer_split
+        self.max_layers=3*init_layer_split
         self.cond_control=0.001
         self.general_mask=[]
         self.general_cl_id=[]
