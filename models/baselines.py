@@ -3,7 +3,7 @@ import math
 import time
 import os
 import plotly.graph_objects as go
-from models.kmeans import *
+
 
 class Baselines(torch.nn.Module):
     def __init__(
@@ -742,7 +742,7 @@ class Baselines(torch.nn.Module):
             "device": self.__device,
             "dataset": path,
             "likelihood": self.__likelihood_type,
-            "effect": self.__random_effect
+            "effect": self.__random_effect,
         }
 
         torch.save([kwargs, self.state_dict()], path + "/model.pt")

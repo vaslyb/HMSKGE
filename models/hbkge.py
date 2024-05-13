@@ -3,7 +3,6 @@ import torch.nn as nn
 import numpy as np
 import torch_sparse
 from models.hierarchy import Hierarchy
-import plotly.graph_objects as go
 import os
 import time
 import matplotlib.pyplot as plt
@@ -39,8 +38,10 @@ class HBKGE(nn.Module, Hierarchy):
         super(HBKGE, self).__init__()
         Hierarchy.__init__(
             self,
-            minimum_points = 3 * int(data.shape[0] / (data.shape[0] / np.log(data.shape[0]))),
-            init_layer_split = 3 * torch.floor(torch.log(torch.tensor(data.shape[0]).float())),
+            minimum_points=3
+            * int(data.shape[0] / (data.shape[0] / np.log(data.shape[0]))),
+            init_layer_split=3
+            * torch.floor(torch.log(torch.tensor(data.shape[0]).float())),
         )
         torch.cuda.manual_seed_all(seed)
         torch.manual_seed(seed)
@@ -140,14 +141,16 @@ class HBKGE(nn.Module, Hierarchy):
     def plot(self, loss_values, plot_path):
         # Plot loss
         epochs = list(range(1, len(loss_values) + 1))
-        fig = go.Figure(data=go.Scatter(x=epochs, y=loss_values, mode="lines"))
-        fig.update_layout(
-            title="Loss Over Epochs", xaxis_title="Epochs", yaxis_title="Loss"
-        )
+        plt.plot(epochs, loss_values)
+        plt.title("Loss Over Epochs")
+        plt.xlabel("Epochs")
+        plt.ylabel("Loss")
+        plt.grid(True)
         new_directory = plot_path.split("loss.png")[0]
         if not os.path.exists(new_directory):
             os.makedirs(new_directory)
-        fig.write_image(new_directory + "loss.png")
+        plt.savefig(new_directory + "loss.png")
+        plt.close()
 
         # Plot matrices per relation
         idx = self.general_cl_id[0].argsort()
@@ -156,18 +159,20 @@ class HBKGE(nn.Module, Hierarchy):
             zip(range(len(idx.tolist())), self.general_cl_id[0][idx].tolist())
         )
         clus, _ = torch.unique(self.general_cl_id[0], return_counts=True)
-        
+
         if not os.path.exists(plot_path + "./clustered/"):
             os.makedirs(plot_path + "./clustered/")
         if not os.path.exists(plot_path + "./raw/"):
-            os.makedirs(plot_path + "./raw/")  
-                      
+            os.makedirs(plot_path + "./raw/")
+
         for relation in range(self.num_rel):
             mask = self.relations == relation
             sp_i = self.sparse_i_idx[mask]
             sp_j = self.sparse_j_idx[mask]
 
-            plt.scatter(sp_i.tolist(), sp_j.tolist(), s=5, c="black", marker="s", alpha=0.8)
+            plt.scatter(
+                sp_i.tolist(), sp_j.tolist(), s=5, c="black", marker="s", alpha=0.8
+            )
             plt.axis("off")  # Turn off axes
             plt.savefig(
                 plot_path + f"./raw/adjacency_matrix_{relation}.png",
@@ -176,17 +181,17 @@ class HBKGE(nn.Module, Hierarchy):
             )
             plt.clf()
 
-        #     # uncolored
-        #     sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
-        #     sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()])
-        #     plt.scatter(sp_i, sp_j, s=5, c="black", marker="s", alpha=0.8)
-        #     plt.axis("off")  # Turn off axes
-        #     plt.savefig(
-        #         plot_path + f"/adjacency_matrix_{relation}.png",
-        #         bbox_inches="tight",
-        #         pad_inches=0,
-        #     )
-        #     plt.clf()
+            #     # uncolored
+            #     sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
+            #     sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()])
+            #     plt.scatter(sp_i, sp_j, s=5, c="black", marker="s", alpha=0.8)
+            #     plt.axis("off")  # Turn off axes
+            #     plt.savefig(
+            #         plot_path + f"/adjacency_matrix_{relation}.png",
+            #         bbox_inches="tight",
+            #         pad_inches=0,
+            #     )
+            #     plt.clf()
 
             nodes_i = {}
             nodes_j = {}
@@ -232,7 +237,7 @@ class HBKGE(nn.Module, Hierarchy):
             all_nodes_i.extend(nodes_i[-1])
             all_nodes_j.extend(nodes_j[-1])
             all_colors.extend([rgb_colors[-1]] * len(nodes_i[-1]))
-        
+
             plt.scatter(
                 all_nodes_i, all_nodes_j, s=5, c=all_colors, marker="s", alpha=0.8
             )
@@ -254,7 +259,7 @@ class HBKGE(nn.Module, Hierarchy):
             "epoch_num": self.epochs,
             "device": self.device,
             "strategy": "HBKGE",
-            "dataset":path
+            "dataset": path,
         }
 
         torch.save([kwargs, self.state_dict()], path + "/model.pt")
@@ -652,10 +657,12 @@ class HBKGE(nn.Module, Hierarchy):
         """
         self.epoch = epoch
 
-        zv = torch.matmul(self.__z, self.__V).permute(1,0,2)
-        zq = torch.matmul(self.__z, self.__Q).permute(1,0,2)
-        self.latent_z = torch.concatenate((torch.flatten(zv,1,2),torch.flatten(zq,1,2)),dim=1)
-        self.latent_z_RW = torch.stack((zv,zq),dim=-1)
+        zv = torch.matmul(self.__z, self.__V).permute(1, 0, 2)
+        zq = torch.matmul(self.__z, self.__Q).permute(1, 0, 2)
+        self.latent_z = torch.concatenate(
+            (torch.flatten(zv, 1, 2), torch.flatten(zq, 1, 2)), dim=1
+        )
+        self.latent_z_RW = torch.stack((zv, zq), dim=-1)
         thetas = self.approximation_blocks()
 
         analytical_blocks_likelihood = self.local_likelihood()

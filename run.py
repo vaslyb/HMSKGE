@@ -17,6 +17,7 @@ if (CUDA) and (device == "cuda:0"):
 else:
     torch.set_default_tensor_type("torch.FloatTensor")
 
+
 def parse_arguments():
     parser = ArgumentParser(
         description="Examples: \n", formatter_class=RawTextHelpFormatter
@@ -26,8 +27,8 @@ def parse_arguments():
         "--likelihood",
         type=str,
         choices=["bernoulli", "ldm", "poisson", "hbkge"],
-        default = "bernoulli",
-        help="The propability function"
+        default="bernoulli",
+        help="The propability function",
     )
     parser.add_argument(
         "--triplet", type=int, default=1, required=False, help="Datatype"
@@ -105,14 +106,18 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "--dataset", type=str, required=False, help="Direcotry of the dataset", default="../data/kinships/"
+        "--dataset",
+        type=str,
+        required=False,
+        help="Direcotry of the dataset",
+        default="../data/kinships/",
     )
     parser.add_argument(
         "--save_path",
         type=str,
         required=False,
         default="../results/kinships/",
-        help="Path to save the model, the embeddings and the plot"
+        help="Path to save the model, the embeddings and the plot",
     )
     parser.add_argument(
         "--dim",
@@ -134,7 +139,11 @@ def parse_arguments():
         "--lr", type=float, default=0.1, required=False, help="Learning rate"
     )
     parser.add_argument(
-        "--procedure", type=str, default="train_test", required=False, help="the name of the procedure if not  given"
+        "--procedure",
+        type=str,
+        default="train_test",
+        required=False,
+        help="the name of the procedure if not  given",
     )
     parser.add_argument(
         "--eval",
@@ -144,7 +153,7 @@ def parse_arguments():
         help="If we evaluate the model on the testing set",
     )
     subparsers = parser.add_subparsers(
-        help="the name of the procedure", dest="procedure",title = "procedure"
+        help="the name of the procedure", dest="procedure", title="procedure"
     )
 
     # Training mode
