@@ -1,6 +1,6 @@
 import torch
 from argparse import ArgumentParser, RawTextHelpFormatter
-from models.hbkge import HBKGE
+from models.HSKGE import HSKGE
 from models.baselines import Baselines
 from link_prediction.link_prediction import LinkPrediction
 import json
@@ -12,11 +12,8 @@ import os
 # Global control for device
 CUDA = True
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
-if (CUDA) and (device == "cuda:0"):
-    torch.set_default_tensor_type("torch.cuda.FloatTensor")
-else:
-    torch.set_default_tensor_type("torch.FloatTensor")
-
+torch.set_default_dtype(torch.float32)
+torch.set_default_device(device)
 
 def parse_arguments():
     parser = ArgumentParser(
@@ -26,7 +23,7 @@ def parse_arguments():
     parser.add_argument(
         "--likelihood",
         type=str,
-        choices=["bernoulli", "ldm", "poisson", "hbkge"],
+        choices=["bernoulli", "ldm", "poisson", "HSKGE"],
         default="bernoulli",
         help="The propability function",
     )
@@ -206,7 +203,7 @@ def process_train(args):
     max_node = torch.max(torch.max(edges[0], torch.max(edges[2]))) + 1
     max_relation = torch.max(edges[1]) + 1
 
-    if args.likelihood != "HBKGE":
+    if args.likelihood != "HSKGE":
         model = Baselines(
             edges=edges_train,
             dim=dim,
@@ -225,7 +222,7 @@ def process_train(args):
             seed=args.seed + 1,
         )
     else:
-        model = HBKGE(
+        model = HSKGE(
             torch.randn(max_node, max_relation * args.dim * 2),
             edges_train[0],
             edges_train[2],
@@ -360,7 +357,7 @@ def process_cv(args):
 
                         print("Fold: ", num_fold)
                         # Initialize the model
-                        if args.likelihood != "hbkge":
+                        if args.likelihood != "HSKGE":
                             model = Baselines(
                                 edges=edges_train_fold,
                                 dim=dim,
@@ -379,7 +376,7 @@ def process_cv(args):
                                 seed=args.seed + 1,
                             )
                         else:
-                            model = HBKGE(
+                            model = HSKGE(
                                 torch.randn(max_node, max_relation * args.dim * 2),
                                 edges_train[0],
                                 edges_train[2],
@@ -486,7 +483,7 @@ def process_cv(args):
 
     # Run the model with the best hyperparameters
     # Initialize the model
-    if args.likelihood != "hbkge":
+    if args.likelihood != "HSKGE":
         model = Baselines(
             edges=edges_train,
             dim=best_dim,
@@ -505,7 +502,7 @@ def process_cv(args):
             seed=args.seed + 1,
         )
     else:
-        model = HBKGE(
+        model = HSKGE(
             torch.randn(max_node, max_relation * args.dim * 2),
             edges_train[0],
             edges_train[2],
@@ -597,7 +594,7 @@ def process_train_test(args):
         split_data(args)
     )
     # Initialize the model
-    if args.likelihood != "hbkge":
+    if args.likelihood != "HSKGE":
         model = Baselines(
             edges=edges_train,
             dim=dim,
@@ -617,7 +614,7 @@ def process_train_test(args):
             weights=weight_train,
         )
     else:
-        model = HBKGE(
+        model = HSKGE(
             torch.randn(max_node, max_relation * args.dim * 2),
             edges_train[0],
             edges_train[2],

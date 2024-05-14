@@ -8,7 +8,7 @@ import time
 import matplotlib.pyplot as plt
 
 
-class HBKGE(nn.Module, Hierarchy):
+class HSKGE(nn.Module, Hierarchy):
     def __init__(
         self,
         data,
@@ -35,7 +35,7 @@ class HBKGE(nn.Module, Hierarchy):
         RH=25,
         seed=44,
     ):
-        super(HBKGE, self).__init__()
+        super(HSKGE, self).__init__()
         Hierarchy.__init__(
             self,
             minimum_points=3
@@ -258,7 +258,7 @@ class HBKGE(nn.Module, Hierarchy):
             "lr": self.lr,
             "epoch_num": self.epochs,
             "device": self.device,
-            "strategy": "HBKGE",
+            "strategy": "HSKGE",
             "dataset": path,
         }
 
@@ -315,7 +315,7 @@ class HBKGE(nn.Module, Hierarchy):
             self.k_i = torch.cat(self.general_cl_id)
             self.N_j = torch.cat(self.general_mask)
             # calculate total NxK spase mask of cluster allocation
-            self.general_matrix = torch.sparse.FloatTensor(
+            self.general_matrix = torch.sparse_coo_tensor(
                 torch.cat((self.k_i.unsqueeze(0), self.N_j.unsqueeze(0)), 0),
                 torch.ones(self.N_j.shape[0]),
                 torch.Size([self.total_K, self.input_size]),
@@ -349,7 +349,7 @@ class HBKGE(nn.Module, Hierarchy):
                 .transpose(0, 1)
             )
             self.final_idx = torch.cat((self.init_layer_idx, sparse_k_idx), 1)
-            self.k_exp_dist = torch.sparse.FloatTensor(
+            self.k_exp_dist = torch.sparse_coo_tensor(
                 self.final_idx,
                 torch.cat((k_distance_first_layer, k_distance_sub)),
                 torch.Size([self.total_K, self.total_K]),
@@ -473,7 +473,7 @@ class HBKGE(nn.Module, Hierarchy):
                             break
                     previous_centers = self.all_centroids.detach()
             self.all_centroids = self.update_clusters_local()
-            self.general_matrix = torch.sparse.FloatTensor(
+            self.general_matrix = torch.sparse_coo_tensor(
                 torch.cat((self.k_i.unsqueeze(0), self.N_j.unsqueeze(0)), 0),
                 torch.ones(self.N_j.shape[0]),
                 torch.Size([self.total_K, self.input_size]),

@@ -145,7 +145,7 @@ class Kmeans:
             self.update_clusters(self.cluster_idx, self.sq_distance, Data_grad)
 
         if self.initialization:
-            sparse_mask = torch.sparse.FloatTensor(
+            sparse_mask = torch.sparse_coo_tensor(
                 torch.cat(
                     (
                         self.cluster_idx.unsqueeze(-1),
@@ -157,7 +157,7 @@ class Kmeans:
                 torch.Size([self.k_centers, self.N]),
             )
         else:
-            sparse_mask = torch.sparse.FloatTensor(
+            sparse_mask = torch.sparse_coo_tensor(
                 torch.cat(
                     (
                         self.cluster_idx.unsqueeze(-1),
