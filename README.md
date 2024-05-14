@@ -1,1 +1,1 @@
-# Scalable Hierarchical Knowledge Graph Embeddings
+# Hierarchically Structured Knowledge Graph Embeddings (HSKGE)
