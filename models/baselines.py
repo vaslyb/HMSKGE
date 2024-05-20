@@ -4,6 +4,7 @@ import time
 import os
 import matplotlib.pyplot as plt
 
+
 class Baselines(torch.nn.Module):
     def __init__(
         self,
@@ -741,7 +742,7 @@ class Baselines(torch.nn.Module):
             "device": self.__device,
             "dataset": path,
             "likelihood": self.__likelihood_type,
-            "effect": self.__random_effect
+            "effect": self.__random_effect,
         }
 
         torch.save([kwargs, self.state_dict()], path + "/model.pt")
@@ -751,9 +752,9 @@ class Baselines(torch.nn.Module):
         epochs = list(range(1, len(loss_values) + 1))
 
         plt.plot(epochs, loss_values)
-        plt.title('Loss Over Epochs')
-        plt.xlabel('Epochs')
-        plt.ylabel('Loss')
+        plt.title("Loss Over Epochs")
+        plt.xlabel("Epochs")
+        plt.ylabel("Loss")
 
         # Create a new directory if it doesn't exist
         new_directory = plot_path.split("loss.png")[0]

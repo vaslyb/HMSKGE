@@ -272,7 +272,7 @@ class HSKGE(nn.Module, Hierarchy):
             if epoch % self.RH == 0:
                 self.build_hierarchy = True
             init_time = time.time()
-            loss = -self.HKGE_likelihood_bias(epoch=epoch) / (self.N * self.N * self.R)
+            loss = -self.HSKGE_likelihood_bias(epoch=epoch) / (self.N * self.N * self.R)
             losses.append(loss.item())
 
             optimizer.zero_grad()
@@ -638,7 +638,7 @@ class HSKGE(nn.Module, Hierarchy):
         return an_lik
 
     # introduce the likelihood function containing the two extra biases delta_i and alpha_j
-    def HKGE_likelihood_bias(self, epoch):
+    def HSKGE_likelihood_bias(self, epoch):
         """
 
         Parameters

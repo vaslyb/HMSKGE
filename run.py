@@ -15,6 +15,7 @@ device = "cuda:0" if torch.cuda.is_available() else "cpu"
 torch.set_default_dtype(torch.float32)
 torch.set_default_device(device)
 
+
 def parse_arguments():
     parser = ArgumentParser(
         description="Examples: \n", formatter_class=RawTextHelpFormatter
@@ -25,7 +26,7 @@ def parse_arguments():
         type=str,
         choices=["bernoulli", "ldm", "poisson", "HSKGE"],
         default="bernoulli",
-        help="The propability function",
+        help="The likelihood function",
     )
     parser.add_argument(
         "--triplet", type=int, default=1, required=False, help="Datatype"
