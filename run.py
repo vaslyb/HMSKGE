@@ -12,6 +12,7 @@ import os
 # Global control for device
 CUDA = True
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
+device = "cpu"
 torch.set_default_dtype(torch.float32)
 torch.set_default_device(device)
 
@@ -84,7 +85,7 @@ def parse_arguments():
     parser.add_argument(
         "--split",
         type=bool,
-        default=False,
+        default=True,
         required=False,
         help="If the dataset has certain split",
     )

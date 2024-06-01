@@ -209,19 +209,19 @@ class HSKGE(nn.Module, Hierarchy):
                     nodes_i[-1].append(sp_i[iter])
                     nodes_j[-1].append(sp_j[iter])
             color_palette = [
-                "#124076",
-                "#7F9F80",
-                "#F9E897",
-                "#FFC374",
-                "#A52A2A",
-                "#800080",
-                "#008080",
-                "#FF69B4",
-                "#FFFF00",
-                "#FF4500",
-                "#4169E1",
-                "#32CD32",
-                "#800000",
+                "#09254C",  # Darker Shade
+                "#0B3766",  # Darker Shade
+                "#0E497F",  # Slightly Darker Shade
+                "#0F5B99",  # Slightly Darker Shade
+                "#3C79A2",  # Lighter Shade
+                "#518BB2",  # Lighter Shade
+                "#669DC2",  # Lighter Shade
+                "#7BAFD2",  # Lighter Shade
+                "#90C1E2",  # Lighter Shade
+                "#A5D3F2",  # Lightest Shade
+                "#123966",  # Different Hue
+                "#123580",  # Different Hue
+                "#1253A0",   
                 "#000000",
             ]
             rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
