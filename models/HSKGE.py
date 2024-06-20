@@ -286,6 +286,7 @@ class HSKGE(nn.Module, Hierarchy):
 
             optimizer.zero_grad()
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(self.parameters(), 1)
             optimizer.step()
             print(
                 f"| Epoch = {epoch} | Loss/train: {loss} | Epoch Elapsed time: {time.time() - init_time}"
@@ -419,14 +420,14 @@ class HSKGE(nn.Module, Hierarchy):
 
             self.sum_cl_idx_1 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=9))
                 )
                 .transpose(1, 0)
                 .contiguous()
             )
             self.sum_cl_idx_2 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=9))
                 )
                 .transpose(1, 0)
                 .contiguous()
@@ -551,14 +552,14 @@ class HSKGE(nn.Module, Hierarchy):
 
             self.sum_cl_idx_1 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=9))
                 )
                 .transpose(1, 0)
                 .contiguous()
             )
             self.sum_cl_idx_2 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=1))
+                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=9))
                 )
                 .transpose(1, 0)
                 .contiguous()
@@ -637,8 +638,8 @@ class HSKGE(nn.Module, Hierarchy):
 
         ## Block kmeans analytically#########################################################################################################
         bias_analytical = (
-            torch.clamp(self.gamma[self.analytical_j].permute(1, 0).unsqueeze(1), max=1)
-            + torch.clamp(self.beta[self.analytical_i].permute(1, 0), max=1)
+            torch.clamp(self.gamma[self.analytical_j].permute(1, 0).unsqueeze(1), max=9)
+            + torch.clamp(self.beta[self.analytical_i].permute(1, 0), max=9)
         ).permute(2, 1, 0)
 
         lambda_block = -0.5 * block_pdist + bias_analytical
@@ -692,8 +693,8 @@ class HSKGE(nn.Module, Hierarchy):
 
         logit_u = (
             -0.5 * z_pdist
-            + torch.clamp(self.beta[self.sparse_i_idx, self.relations], max=1)
-            + torch.clamp(self.gamma[self.sparse_j_idx, self.relations], max=1)
+            + torch.clamp(self.beta[self.sparse_i_idx, self.relations], max=9)
+            + torch.clamp(self.gamma[self.sparse_j_idx, self.relations], max=9)
         )
 
         log_likelihood_sparse = (
