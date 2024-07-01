@@ -8,7 +8,7 @@ import time
 import matplotlib.pyplot as plt
 
 
-class HSKGE(nn.Module, Hierarchy):
+class HMSKGE(nn.Module, Hierarchy):
     def __init__(
         self,
         data,
@@ -35,7 +35,7 @@ class HSKGE(nn.Module, Hierarchy):
         RH=25,
         seed=44,
     ):
-        super(HSKGE, self).__init__()
+        super(HMSKGE, self).__init__()
         Hierarchy.__init__(
             self,
             minimum_points=3
@@ -267,7 +267,7 @@ class HSKGE(nn.Module, Hierarchy):
             "lr": self.lr,
             "epoch_num": self.epochs,
             "device": self.device,
-            "strategy": "HSKGE",
+            "strategy": "HMSKGE",
             "dataset": path,
         }
 
@@ -281,7 +281,7 @@ class HSKGE(nn.Module, Hierarchy):
             if epoch % self.RH == 0:
                 self.build_hierarchy = True
             init_time = time.time()
-            loss = -self.HSKGE_likelihood_bias(epoch=epoch) / (self.N * self.N * self.R)
+            loss = -self.HMSKGE_likelihood_bias(epoch=epoch) / (self.N * self.N * self.R)
             losses.append(loss.item())
 
             optimizer.zero_grad()
@@ -648,7 +648,7 @@ class HSKGE(nn.Module, Hierarchy):
         return an_lik
 
     # introduce the likelihood function containing the two extra biases delta_i and alpha_j
-    def HSKGE_likelihood_bias(self, epoch):
+    def HMSKGE_likelihood_bias(self, epoch):
         """
 
         Parameters
