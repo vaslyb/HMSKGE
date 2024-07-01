@@ -1,1 +1,1 @@
-# Hierarchically Structured Knowledge Graph Embeddings (HSKGE)
+# Hierarchically Metric Structured Knowledge Graph Embeddings (HMSKGE)
