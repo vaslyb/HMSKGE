@@ -12,7 +12,6 @@ import os
 # Global control for device
 CUDA = True
 device = "cuda:0" if torch.cuda.is_available() else "cpu"
-device = "cpu"
 torch.set_default_dtype(torch.float32)
 torch.set_default_device(device)
 
