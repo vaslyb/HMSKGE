@@ -24,6 +24,7 @@ class Baselines(torch.nn.Module):
         strategy="case_control",
         seed=44,
         weights=-1,
+        scheduler= False
     ):
         super(Baselines, self).__init__()
         torch.cuda.manual_seed_all(seed)
@@ -112,6 +113,9 @@ class Baselines(torch.nn.Module):
         self.__batch_size = batch_size if batch_size else self.__nodes_num
         self.__learning_rate = lr
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
+        self.scheduler_flag = scheduler
+        if self.scheduler_flag:
+            self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(T_max=1000, optimizer = self.optimizer, eta_min=0.0001)
         self.__loss = []
 
     def __initialize_embeddings(self, init):
@@ -675,6 +679,8 @@ class Baselines(torch.nn.Module):
 
                 # Perform a step
                 self.__optimizer.step()
+                if(self.scheduler_flag):
+                    self.scheduler.step()
 
             # Get the average epoch loss
             epoch_loss = total_batch_loss / float(self.__steps_per_epoch)
@@ -691,6 +697,8 @@ class Baselines(torch.nn.Module):
 
             # Perform a step
             self.__optimizer.step()
+            if(self.scheduler_flag):
+                self.scheduler.step()   
 
         if not math.isfinite(epoch_loss):
             print(f"Epoch loss is {epoch_loss}, stopping training")

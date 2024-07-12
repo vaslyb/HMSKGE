@@ -34,6 +34,7 @@ class HMSKGE(nn.Module, Hierarchy):
         epochs=None,
         RH=25,
         seed=44,
+        scheduler= False
     ):
         super(HMSKGE, self).__init__()
         Hierarchy.__init__(
@@ -130,7 +131,9 @@ class HMSKGE(nn.Module, Hierarchy):
             requires_grad=True,
         )
         self.optimizer = torch.optim.Adam(self.parameters(), lr=lr)
-        self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(T_max=1000, optimizer = self.optimizer, eta_min=0.0001)
+        self.scheduler_flag = scheduler
+        if self.scheduler_flag:
+            self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(T_max=1000, optimizer = self.optimizer, eta_min=0.0001)
 
     def get_clusters(self):
         return self.general_mask, self.general_cl_id
@@ -290,7 +293,8 @@ class HMSKGE(nn.Module, Hierarchy):
             loss.backward()
             torch.nn.utils.clip_grad_norm_(self.parameters(), 1)
             optimizer.step()
-            scheduler.step()
+            if self.scheduler_flag:
+                scheduler.step()
             print(
                 f"| Epoch = {epoch} | Loss/train: {loss} | Epoch Elapsed time: {time.time() - init_time}"
             )

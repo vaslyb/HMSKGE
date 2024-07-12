@@ -252,6 +252,7 @@ def process_train(args):
             epochs=args.epoch_num,
             RH=args.RH,
             seed=args.seed,
+            scheduler=args.scheduler,
         ).to(device)
 
     # Learn the embeddings
@@ -406,6 +407,7 @@ def process_cv(args):
                                 epochs=args.epoch_num,
                                 RH=args.RH,
                                 seed=args.seed,
+                                scheduler=args.scheduler
                             ).to(device)
 
                         # Learn the embeddings
@@ -532,6 +534,7 @@ def process_cv(args):
             epochs=args.epoch_num,
             RH=args.RH,
             seed=args.seed,
+            scheduler=args.scheduler
         ).to(device)
 
     # Learn the embeddings
@@ -644,6 +647,7 @@ def process_train_test(args):
             epochs=args.epoch_num,
             RH=args.RH,
             seed=args.seed,
+            scheduler=args.scheduler
         ).to(device)
 
     # Learn the embeddings
