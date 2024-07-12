@@ -150,6 +150,13 @@ def parse_arguments():
         required=False,
         help="If we evaluate the model on the testing set",
     )
+    parser.add_argument(
+        "--scheduler",
+        type=bool,
+        default=False,
+        required=False,
+        help="If we use a scheduler",
+    )
     subparsers = parser.add_subparsers(
         help="the name of the procedure", dest="procedure", title="procedure"
     )
