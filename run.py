@@ -228,6 +228,7 @@ def process_train(args):
             init_path=args.save_path,
             strategy=args.strategy,
             seed=args.seed + 1,
+            scheduler=args.scheduler
         )
     else:
         model = HMSKGE(
@@ -383,6 +384,7 @@ def process_cv(args):
                                 init_path=args.save_path,
                                 strategy=args.strategy,
                                 seed=args.seed + 1,
+                                scheduler=args.scheduler
                             )
                         else:
                             model = HMSKGE(
@@ -510,6 +512,7 @@ def process_cv(args):
             init_path=args.save_path,
             strategy=args.strategy,
             seed=args.seed + 1,
+            scheduler=args.scheduler
         )
     else:
         model = HMSKGE(
@@ -623,6 +626,7 @@ def process_train_test(args):
             strategy=args.strategy,
             seed=args.seed + 1,
             weights=weight_train,
+            scheduler=args.scheduler
         )
     else:
         model = HMSKGE(
