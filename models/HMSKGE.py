@@ -280,7 +280,8 @@ class HMSKGE(nn.Module, Hierarchy):
 
     def learn(self):
         optimizer = self.optimizer
-        scheduler = self.scheduler
+        if (self.scheduler_flag):
+            scheduler = self.scheduler
         losses = []
         for epoch in range(self.epochs):
             if epoch % self.RH == 0:
