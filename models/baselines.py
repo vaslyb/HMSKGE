@@ -115,7 +115,7 @@ class Baselines(torch.nn.Module):
         self.__optimizer = torch.optim.Adam(self.parameters(), lr=self.__learning_rate)
         self.scheduler_flag = scheduler
         if self.scheduler_flag:
-            self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(T_max=100, optimizer = self.__optimizer, eta_min=0.0001)
+            self.scheduler = torch.optim.lr_scheduler.StepLR(self.__optimizer, step_size=int(epoch_num*0.3), gamma=0.1)
         self.__loss = []
 
     def __initialize_embeddings(self, init):
