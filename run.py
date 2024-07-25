@@ -658,6 +658,7 @@ def process_train_test(args):
     loss, _ = model.learn()
     if loss != -1:
         model.plot(loss, args.save_path)
+    os.makedirs(args.save_path, exist_ok=True)
     with open(args.save_path + "/loss.pkl", "wb") as file:
         pickle.dump(loss, file)
 
