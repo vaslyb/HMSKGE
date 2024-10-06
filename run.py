@@ -157,6 +157,41 @@ def parse_arguments():
         required=False,
         help="If we use a scheduler",
     )
+    parser.add_argument(
+        "--tree_factor",
+        type=float,
+        default=3, 
+        required=False,
+        help="The factor for the minimum spanning tree",
+    )
+    parser.add_argument(
+        "--clamp",
+        type=float,
+        default=9.0,
+        required=False,
+        help="The clamp value for the random effects"
+    )
+    parser.add_argument(
+        "--lambda1",
+        type=float,
+        default=0.0,
+        required=False,
+        help="The lambda1 value for the HMSKGE regularization term"
+    )
+    parser.add_argument(
+        "--lambda2",
+        type=float,
+        default=0.0,
+        required=False,
+        help="The lambda2 value for the HMSKGE regularization term"
+    )
+    parser.add_argument(
+        "--regularization",
+        type=str,
+        default="l2",
+        required=False,
+        help="The regularization type",
+    )
     subparsers = parser.add_subparsers(
         help="the name of the procedure", dest="procedure", title="procedure"
     )
@@ -254,6 +289,11 @@ def process_train(args):
             RH=args.RH,
             seed=args.seed,
             scheduler=args.scheduler,
+            tree_factor=args.tree_factor,
+            clamp=args.clamp,
+            lambda1=args.lambda1,
+            lambda2=args.lambda2,
+            regularization=args.regularization
         ).to(device)
 
     # Learn the embeddings
@@ -384,7 +424,12 @@ def process_cv(args):
                                 init_path=args.save_path,
                                 strategy=args.strategy,
                                 seed=args.seed + 1,
-                                scheduler=args.scheduler
+                                scheduler=args.scheduler,
+                                tree_factor=args.tree_factor,
+                                clamp=args.clamp,
+                                lambda1=args.lambda1,
+                                lambda2=args.lambda2,
+                                regularization=args.regularization
                             )
                         else:
                             model = HMSKGE(
@@ -409,7 +454,12 @@ def process_cv(args):
                                 epochs=args.epoch_num,
                                 RH=args.RH,
                                 seed=args.seed,
-                                scheduler=args.scheduler
+                                scheduler=args.scheduler,
+                                tree_factor=args.tree_factor,
+                                clamp=args.clamp,
+                                lambda1=args.lambda1,
+                                lambda2=args.lambda2,
+                                regularization=args.regularization
                             ).to(device)
 
                         # Learn the embeddings
@@ -512,7 +562,12 @@ def process_cv(args):
             init_path=args.save_path,
             strategy=args.strategy,
             seed=args.seed + 1,
-            scheduler=args.scheduler
+            scheduler=args.scheduler,
+            tree_factor=args.tree_factor,
+            clamp=args.clamp,
+            lambda1=args.lambda1,
+            lambda2=args.lambda2,
+            regularization=args.regularization
         )
     else:
         model = HMSKGE(
@@ -537,7 +592,12 @@ def process_cv(args):
             epochs=args.epoch_num,
             RH=args.RH,
             seed=args.seed,
-            scheduler=args.scheduler
+            scheduler=args.scheduler,
+            tree_factor=args.tree_factor,
+            clamp=args.clamp,
+            lambda1=args.lambda1,
+            lambda2=args.lambda2,
+            regularization=args.regularization
         ).to(device)
 
     # Learn the embeddings
@@ -626,7 +686,12 @@ def process_train_test(args):
             strategy=args.strategy,
             seed=args.seed + 1,
             weights=weight_train,
-            scheduler=args.scheduler
+            scheduler=args.scheduler,
+            tree_factor=args.tree_factor,
+            clamp=args.clamp,
+            lambda1=args.lambda1,
+            lambda2=args.lambda2,
+            regularization=args.regularization
         )
     else:
         model = HMSKGE(
@@ -651,7 +716,12 @@ def process_train_test(args):
             epochs=args.epoch_num,
             RH=args.RH,
             seed=args.seed,
-            scheduler=args.scheduler
+            scheduler=args.scheduler,
+            tree_factor=args.tree_factor,
+            clamp=args.clamp,
+            lambda1=args.lambda1,
+            lambda2=args.lambda2,
+            regularization=args.regularization
         ).to(device)
 
     # Learn the embeddings
