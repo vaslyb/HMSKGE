@@ -266,7 +266,7 @@ class HMSKGE(nn.Module, Hierarchy):
             )
             plt.axis("off")
             plt.savefig(
-                plot_path + f"./clustered/adjacency_matrix_{relation}.png",
+                new_directory + f"./clustered/adjacency_matrix_{relation}.png",
                 bbox_inches="tight",
                 pad_inches=0,
             )
