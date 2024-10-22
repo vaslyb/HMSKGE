@@ -298,9 +298,9 @@ class HMSKGE(nn.Module, Hierarchy):
                 self.build_hierarchy = True
             init_time = time.time()
             if self.regularization == "l1":
-                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (self.N.item() * self.N.item() * self.R.item()) + (self.lamda1 * torch.abs(self.gamma).sum() + self.lambda2 * torch.abs(self.beta).sum())/(self.N.item() * self.R.item())
+                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (self.N.item() * self.N.item() * self.R.item()) + (self.lambda1 * torch.abs(self.gamma).sum() + self.lambda2 * torch.abs(self.beta).sum())/(self.N.item() * self.R.item())
             else:
-                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (self.N.item() * self.N.item() * self.R.item()) + (self.lamda1 * torch.abs(self.gamma).sum() + self.lambda2 * torch.abs(self.beta).sum())/(self.N.item() * self.R.item())
+                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (self.N.item() * self.N.item() * self.R.item()) + (self.lambda1 * torch.abs(self.gamma).sum() + self.lambda2 * torch.abs(self.beta).sum())/(self.N.item() * self.R.item())
             loss = -self.HMSKGE_likelihood_bias(epoch=epoch) / (self.N.item() * self.N.item() * self.R.item())
             losses.append(loss.item())
 
