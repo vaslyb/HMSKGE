@@ -687,11 +687,6 @@ def process_train_test(args):
             seed=args.seed + 1,
             weights=weight_train,
             scheduler=args.scheduler,
-            tree_factor=args.tree_factor,
-            clamp=args.clamp,
-            lambda1=args.lambda1,
-            lambda2=args.lambda2,
-            regularization=args.regularization
         )
     else:
         model = HMSKGE(
