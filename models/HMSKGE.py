@@ -14,6 +14,7 @@ class HMSKGE(nn.Module, Hierarchy):
         data,
         sparse_i_test,
         sparse_j_test,
+        relations_test,
         sparse_i,
         sparse_j,
         relations,
@@ -36,13 +37,12 @@ class HMSKGE(nn.Module, Hierarchy):
         epochs=None,
         RH=25,
         seed=44,
-        scheduler= False,
+        scheduler=False,
         tree_factor=3,
         clamp=9,
         lambda1=0.01,
         lambda2=0.01,
-        regularization="l2"
-        
+        regularization="l2",
     ):
         super(HMSKGE, self).__init__()
         Hierarchy.__init__(
@@ -56,7 +56,7 @@ class HMSKGE(nn.Module, Hierarchy):
         torch.manual_seed(seed)
         self.regularization = regularization
         self.clamp = clamp
-        self.lambda1 = lambda1 
+        self.lambda1 = lambda1
         self.lambda2 = lambda2
         self.input_size = input_size
         self.N = input_size
@@ -91,11 +91,12 @@ class HMSKGE(nn.Module, Hierarchy):
         self.scaling = 0
         # create indices to index properly the receiver and senders variable
         self.sparse_i_idx = sparse_i
-        self.sparse_i_idx_all = sparse_i + sparse_i_test
+        self.sparse_i_idx_all = torch.cat((sparse_i, sparse_i_test), dim=0)
         self.flag1 = 0
         self.sparse_j_idx = sparse_j
-        self.sparse_j_idx_all = sparse_j + sparse_j_test
+        self.sparse_j_idx_all = torch.cat((sparse_j, sparse_j_test), dim=0)
         self.relations = relations
+        self.relations_all = torch.cat((relations, relations_test), dim=0)
         self.pdist = nn.PairwiseDistance(p=2, eps=0)
         self.missing_data = missing_data
         self.CUDA = True
@@ -147,7 +148,9 @@ class HMSKGE(nn.Module, Hierarchy):
         self.optimizer = torch.optim.Adam(self.parameters(), lr=lr)
         self.scheduler_flag = scheduler
         if self.scheduler_flag:
-            self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(T_max=1000, optimizer = self.optimizer, eta_min=0.0001)
+            self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                T_max=1000, optimizer=self.optimizer, eta_min=0.0001
+            )
 
     def get_clusters(self):
         return self.general_mask, self.general_cl_id
@@ -183,7 +186,7 @@ class HMSKGE(nn.Module, Hierarchy):
             os.makedirs(new_directory + "./raw/")
 
         for relation in range(self.num_rel):
-            mask = self.relations == relation
+            mask = self.relations_all == relation
             sp_i = self.sparse_i_idx_all[mask]
             sp_j = self.sparse_j_idx_all[mask]
 
@@ -198,82 +201,76 @@ class HMSKGE(nn.Module, Hierarchy):
             )
             plt.clf()
 
-            #     # uncolored
-            #     sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()])
-            #     sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()])
-            #     plt.scatter(sp_i, sp_j, s=5, c="black", marker="s", alpha=0.8)
-            #     plt.axis("off")  # Turn off axes
-            #     plt.savefig(
-            #         plot_path + f"/adjacency_matrix_{relation}.png",
-            #         bbox_inches="tight",
-            #         pad_inches=0,
-            #     )
-            #     plt.clf()
-
-            nodes_i = {}
-            nodes_j = {}
-            sp_i = [sortded_idx[node] for node in sp_i.tolist()]
-            sp_j = [sortded_idx[node] for node in sp_j.tolist()]
-            for iter in range(-1, len(clus)):
-                nodes_i[iter] = []
-                nodes_j[iter] = []
-            for iter in range(len(sp_i)):
-                if clust_node[sp_i[iter]] == clust_node[sp_j[iter]]:
-                    cluster_id = clust_node[sp_i[iter]]
-                    nodes_i[cluster_id].append(sp_i[iter])
-                    nodes_j[cluster_id].append(sp_j[iter])
-                else:
-                    nodes_i[-1].append(sp_i[iter])
-                    nodes_j[-1].append(sp_j[iter])
-            if (self.num_rel==26):
-                color_palette = [
-                    "#124076",
-                    "#7F9F80",
-                    "#F9E897",
-                    "#FFC374",
-                    "#000000"
-                ]                
-            else:
-                color_palette = [
-                    "#09254C",  
-                    "#0B3766",  
-                    "#0E497F",  
-                    "#0F5B99",  
-                    "#3C79A2",  
-                    "#518BB2",  
-                    "#669DC2",  
-                    "#7BAFD2",  
-                    "#90C1E2",  
-                    "#A5D3F2", 
-                    "#123966", 
-                    "#123580", 
-                    "#1253A0", 
-                    "#000000"
-                ]
-            rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
-            all_nodes_i = []
-            all_nodes_j = []
-            all_colors = []
-            for cluster in clus:
-                all_nodes_i.extend(nodes_i[cluster.item()])
-                all_nodes_j.extend(nodes_j[cluster.item()])
-                all_colors.extend(
-                    [rgb_colors[cluster.item()]] * len(nodes_i[cluster.item()])
-                )
-            all_nodes_i.extend(nodes_i[-1])
-            all_nodes_j.extend(nodes_j[-1])
-            all_colors.extend([rgb_colors[-1]] * len(nodes_i[-1]))
-
-            plt.scatter(
-                all_nodes_i, all_nodes_j, s=5, c=all_colors, marker="s", alpha=0.8
-            )
-            plt.axis("off")
+            # uncolored
+            sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()]).tolist()
+            sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()]).tolist()
+            plt.scatter(sp_i, sp_j, s=5, c="black", marker="s", alpha=0.8)
+            plt.axis("off")  # Turn off axes
             plt.savefig(
-                new_directory + f"./clustered/adjacency_matrix_{relation}.png",
+                plot_path + f"/clustered/adjacency_matrix_{relation}.png",
                 bbox_inches="tight",
                 pad_inches=0,
             )
             plt.clf()
+
+            # nodes_i = {}
+            # nodes_j = {}
+            # sp_i = [sortded_idx[node] for node in sp_i.tolist()]
+            # sp_j = [sortded_idx[node] for node in sp_j.tolist()]
+            # for iter in range(-1, len(clus)):
+            #     nodes_i[iter] = []
+            #     nodes_j[iter] = []
+            # for iter in range(len(sp_i)):
+            #     if clust_node[sp_i[iter]] == clust_node[sp_j[iter]]:
+            #         cluster_id = clust_node[sp_i[iter]]
+            #         nodes_i[cluster_id].append(sp_i[iter])
+            #         nodes_j[cluster_id].append(sp_j[iter])
+            #     else:
+            #         nodes_i[-1].append(sp_i[iter])
+            #         nodes_j[-1].append(sp_j[iter])
+            # if self.num_rel == 26:
+            #     color_palette = ["#124076", "#7F9F80", "#F9E897", "#FFC374", "#000000"]
+            # else:
+            #     color_palette = [
+            #         "#09254C",
+            #         "#0B3766",
+            #         "#0E497F",
+            #         "#0F5B99",
+            #         "#3C79A2",
+            #         "#518BB2",
+            #         "#669DC2",
+            #         "#7BAFD2",
+            #         "#90C1E2",
+            #         "#A5D3F2",
+            #         "#123966",
+            #         "#123580",
+            #         "#1253A0",
+            #         "#000000",
+            #     ]
+            # rgb_colors = [self.hex_to_rgb(color) for color in color_palette]
+            # all_nodes_i = []
+            # all_nodes_j = []
+            # all_colors = []
+            # for cluster in clus:
+            #     all_nodes_i.extend(nodes_i[cluster.item()])
+            #     all_nodes_j.extend(nodes_j[cluster.item()])
+            #     all_colors.extend(
+            #         [rgb_colors[cluster.item()]] * len(nodes_i[cluster.item()])
+            #     )
+            # all_nodes_i.extend(nodes_i[-1])
+            # all_nodes_j.extend(nodes_j[-1])
+            # all_colors.extend([rgb_colors[-1]] * len(nodes_i[-1]))
+
+            # plt.scatter(
+            #     all_nodes_i, all_nodes_j, s=5, c=all_colors, marker="s", alpha=0.8
+            # )
+            # plt.axis("off")
+            # plt.savefig(
+            #     new_directory + f"./clustered/adjacency_matrix_{relation}.png",
+            #     bbox_inches="tight",
+            #     pad_inches=0,
+            # )
+            # plt.clf()
 
     def save(self, path):
         print("- Model file is saving.")
@@ -293,7 +290,7 @@ class HMSKGE(nn.Module, Hierarchy):
 
     def learn(self):
         optimizer = self.optimizer
-        if (self.scheduler_flag):
+        if self.scheduler_flag:
             scheduler = self.scheduler
         losses = []
         for epoch in range(self.epochs):
@@ -301,17 +298,29 @@ class HMSKGE(nn.Module, Hierarchy):
                 self.build_hierarchy = True
             init_time = time.time()
             if self.regularization == "l1":
-                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (self.N.item() * self.N.item() * self.R.item()) + (self.lambda1 * torch.abs(self.gamma).sum() + self.lambda2 * torch.abs(self.beta).sum())/(self.N.item() * self.R.item())
+                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (
+                    self.N.item() * self.N.item() * self.R.item()
+                ) + (
+                    self.lambda1 * torch.abs(self.gamma).sum()
+                    + self.lambda2 * torch.abs(self.beta).sum()
+                ) / (self.N.item() * self.R.item())
             else:
-                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (self.N.item() * self.N.item() * self.R.item()) + (self.lambda1 * torch.abs(self.gamma).sum() + self.lambda2 * torch.abs(self.beta).sum())/(self.N.item() * self.R.item())
-            loss = -self.HMSKGE_likelihood_bias(epoch=epoch) / (self.N.item() * self.N.item() * self.R.item())
+                loss = (-self.HMSKGE_likelihood_bias(epoch=epoch)) / (
+                    self.N.item() * self.N.item() * self.R.item()
+                ) + (
+                    self.lambda1 * torch.abs(self.gamma).sum()
+                    + self.lambda2 * torch.abs(self.beta).sum()
+                ) / (self.N.item() * self.R.item())
+            loss = -self.HMSKGE_likelihood_bias(epoch=epoch) / (
+                self.N.item() * self.N.item() * self.R.item()
+            )
             losses.append(loss.item())
 
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(self.parameters(), 1)
             optimizer.step()
-            
+
             if self.scheduler_flag:
                 scheduler.step()
             print(
@@ -446,14 +455,16 @@ class HMSKGE(nn.Module, Hierarchy):
 
             self.sum_cl_idx_1 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=self.clamp))
+                    self.general_matrix,
+                    torch.exp(torch.clamp(self.beta, max=self.clamp)),
                 )
                 .transpose(1, 0)
                 .contiguous()
             )
             self.sum_cl_idx_2 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=self.clamp))
+                    self.general_matrix,
+                    torch.exp(torch.clamp(self.gamma, max=self.clamp)),
                 )
                 .transpose(1, 0)
                 .contiguous()
@@ -578,14 +589,16 @@ class HMSKGE(nn.Module, Hierarchy):
 
             self.sum_cl_idx_1 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.beta, max=self.clamp))
+                    self.general_matrix,
+                    torch.exp(torch.clamp(self.beta, max=self.clamp)),
                 )
                 .transpose(1, 0)
                 .contiguous()
             )
             self.sum_cl_idx_2 = (
                 torch.sparse.mm(
-                    self.general_matrix, torch.exp(torch.clamp(self.gamma, max=self.clamp))
+                    self.general_matrix,
+                    torch.exp(torch.clamp(self.gamma, max=self.clamp)),
                 )
                 .transpose(1, 0)
                 .contiguous()
@@ -664,7 +677,9 @@ class HMSKGE(nn.Module, Hierarchy):
 
         ## Block kmeans analytically#########################################################################################################
         bias_analytical = (
-            torch.clamp(self.gamma[self.analytical_j].permute(1, 0).unsqueeze(1), max=self.clamp)
+            torch.clamp(
+                self.gamma[self.analytical_j].permute(1, 0).unsqueeze(1), max=self.clamp
+            )
             + torch.clamp(self.beta[self.analytical_i].permute(1, 0), max=self.clamp)
         ).permute(2, 1, 0)
 
