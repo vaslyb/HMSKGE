@@ -268,6 +268,8 @@ def process_train(args):
     else:
         model = HMSKGE(
             torch.randn(max_node, max_relation * args.dim * 2),
+            edges_test[0],
+            edges_test[2],
             edges_train[0],
             edges_train[2],
             edges_train[1],
@@ -434,6 +436,8 @@ def process_cv(args):
                         else:
                             model = HMSKGE(
                                 torch.randn(max_node, max_relation * args.dim * 2),
+                                edges_test[0],
+                                edges_test[2],
                                 edges_train[0],
                                 edges_train[2],
                                 edges_train[1],
@@ -572,6 +576,8 @@ def process_cv(args):
     else:
         model = HMSKGE(
             torch.randn(max_node, max_relation * args.dim * 2),
+            edges_test[0],
+            edges_test[2],
             edges_train[0],
             edges_train[2],
             edges_train[1],
@@ -691,6 +697,8 @@ def process_train_test(args):
     else:
         model = HMSKGE(
             torch.randn(max_node, max_relation * args.dim * 2),
+            edges_test[0],
+            edges_test[2],
             edges_train[0],
             edges_train[2],
             edges_train[1],

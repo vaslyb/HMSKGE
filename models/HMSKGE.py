@@ -12,6 +12,8 @@ class HMSKGE(nn.Module, Hierarchy):
     def __init__(
         self,
         data,
+        sparse_i_test,
+        sparse_j_test,
         sparse_i,
         sparse_j,
         relations,
@@ -89,8 +91,10 @@ class HMSKGE(nn.Module, Hierarchy):
         self.scaling = 0
         # create indices to index properly the receiver and senders variable
         self.sparse_i_idx = sparse_i
+        self.sparse_i_idx_all = sparse_i + sparse_i_test
         self.flag1 = 0
         self.sparse_j_idx = sparse_j
+        self.sparse_j_idx_all = sparse_j + sparse_j_test
         self.relations = relations
         self.pdist = nn.PairwiseDistance(p=2, eps=0)
         self.missing_data = missing_data
@@ -165,7 +169,6 @@ class HMSKGE(nn.Module, Hierarchy):
             os.makedirs(new_directory)
         plt.savefig(new_directory + "loss.png")
         plt.close()
-
         # Plot matrices per relation
         idx = self.general_cl_id[0].argsort()
         sortded_idx = dict(zip(idx.tolist(), range(len(idx.tolist()))))
@@ -181,8 +184,8 @@ class HMSKGE(nn.Module, Hierarchy):
 
         for relation in range(self.num_rel):
             mask = self.relations == relation
-            sp_i = self.sparse_i_idx[mask]
-            sp_j = self.sparse_j_idx[mask]
+            sp_i = self.sparse_i_idx_all[mask]
+            sp_j = self.sparse_j_idx_all[mask]
 
             plt.scatter(
                 sp_i.tolist(), sp_j.tolist(), s=5, c="black", marker="s", alpha=0.8
