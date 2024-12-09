@@ -172,19 +172,68 @@ class HMSKGE(nn.Module, Hierarchy):
             os.makedirs(new_directory)
         plt.savefig(new_directory + "loss.png")
         plt.close()
+        
         # Plot matrices per relation
+        
+        # sort the nodes based on the hierarchy
+        # sortded_idx = dict()
+        # count = 0  
+        # while count < len(self.general_cl_id):
+        #     mask = self.general_mask[count] # which nodes are clustered?
+        #     idx = self.general_cl_id[count] # the nodes based on the cluster id
+        #     if len(mask)== self.input_size: # if all nodes are included do not do anything
+        #         sortded_idx = dict(zip(idx.argsort().tolist(), range(len(idx.tolist())))) 
+        #     else: # if not all nodes are included, then sort the nodes within the previous cluster
+        #         if count != 0:
+        #             size_clusters, clusters = torch.unique(self.general_cl_id[count-1], return_counts=True) # how many nodes are in each cluster?
+        #             prev_mask = self.general_mask[count-1] # which nodes are clustered in the previous cluster?
+        #             prev_idx = self.general_cl_id[count-1].argsort() # sort the nodes based on the cluster id in the previous cluster
+        #         init_size_of_clusters = size_clusters[0] 
+        #         for num_clust in range(len(size_clusters)):
+        #             if init_size_of_clusters == size_clusters[0]:  
+        #                 temp_idx = prev_idx[:init_size_of_clusters] # 
+        #                 temp_mask = prev_mask[temp_idx]
+        #             else:
+        #                 temp_idx = prev_idx[init_size_of_clusters:init_size_of_clusters+size_clusters[num_clust]]
+        #                 temp_mask = prev_mask[temp_idx]
+        #                 init_size_of_clusters += size_clusters[num_clust]
+        #             final_mask = list()
+        #             final_idx = list()
+        #             # find which nodes are further clustered in this level
+        #             for node_to_check in temp_mask:
+        #                 indices = (mask == node_to_check).nonzero(as_tuple=True)[0]  # Indices where it matches
+        #                 if indices.numel() > 0:  # Check if any match is found
+        #                     final_mask.append(node_to_check)
+        #                     final_idx.append(idx[indices].item())
+        #                 else:
+        #                     continue
+        #             final_mask = torch.tensor(final_mask)
+        #             final_idx = torch.tensor(final_idx) 
+        #             # sort the nodes that exists in the same cluster in the previous level
+        #             alter_ids = {list(sortded_idx.keys())[i]: list(sortded_idx.values())[i] for i in range(len(list(sortded_idx.keys()))) if i in final_mask}
+        #             if len(list(alter_ids.values())) == 0:
+        #                 continue
+        #             min_value = min(list(alter_ids.values()))
+        #             # assign them new ids
+        #             for num_id in range(len(temp_mask)):
+        #                 sortded_idx[temp_mask[num_id]] = min_value + num_id
+        #     count += 1
+
+        # sort the nodes based on the first clustering
         idx = self.general_cl_id[0].argsort()
         sortded_idx = dict(zip(idx.tolist(), range(len(idx.tolist()))))
-        clust_node = dict(
-            zip(range(len(idx.tolist())), self.general_cl_id[0][idx].tolist())
-        )
-        clus, _ = torch.unique(self.general_cl_id[0], return_counts=True)
+        
+        # for colors
+        # clust_node = dict(
+        #     zip(range(len(idx.tolist())), self.general_cl_id[0][idx].tolist())
+        # )
+        # clus, _ = torch.unique(self.general_cl_id[0], return_counts=True)
 
         if not os.path.exists(new_directory + "./clustered/"):
             os.makedirs(new_directory + "./clustered/")
         if not os.path.exists(new_directory + "./raw/"):
             os.makedirs(new_directory + "./raw/")
-
+            
         for relation in range(self.num_rel):
             mask = self.relations_all == relation
             sp_i = self.sparse_i_idx_all[mask]
@@ -200,7 +249,7 @@ class HMSKGE(nn.Module, Hierarchy):
                 pad_inches=0,
             )
             plt.clf()
-
+        
             # uncolored
             sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()]).tolist()
             sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()]).tolist()
@@ -212,7 +261,8 @@ class HMSKGE(nn.Module, Hierarchy):
                 pad_inches=0,
             )
             plt.clf()
-
+            
+            # colored
             # nodes_i = {}
             # nodes_j = {}
             # sp_i = [sortded_idx[node] for node in sp_i.tolist()]
