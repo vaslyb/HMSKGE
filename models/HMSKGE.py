@@ -176,61 +176,62 @@ class HMSKGE(nn.Module, Hierarchy):
         # Plot matrices per relation
         
         # sort the nodes based on the hierarchy
-        # sortded_idx = dict()
-        # count = 0  
-        # while count < len(self.general_cl_id):
-        #     mask = self.general_mask[count] # which nodes are clustered?
-        #     idx = self.general_cl_id[count] # the nodes based on the cluster id
-        #     if len(mask)== self.input_size: # if all nodes are included do not do anything
-        #         sortded_idx = dict(zip(idx.argsort().tolist(), range(len(idx.tolist())))) 
-        #     else: # if not all nodes are included, then sort the nodes within the previous cluster
-        #         if count != 0:
-        #             size_clusters, clusters = torch.unique(self.general_cl_id[count-1], return_counts=True) # how many nodes are in each cluster?
-        #             prev_mask = self.general_mask[count-1] # which nodes are clustered in the previous cluster?
-        #             prev_idx = self.general_cl_id[count-1].argsort() # sort the nodes based on the cluster id in the previous cluster
-        #         init_size_of_clusters = size_clusters[0] 
-        #         for num_clust in range(len(size_clusters)):
-        #             if init_size_of_clusters == size_clusters[0]:  
-        #                 temp_idx = prev_idx[:init_size_of_clusters] # 
-        #                 temp_mask = prev_mask[temp_idx]
-        #             else:
-        #                 temp_idx = prev_idx[init_size_of_clusters:init_size_of_clusters+size_clusters[num_clust]]
-        #                 temp_mask = prev_mask[temp_idx]
-        #                 init_size_of_clusters += size_clusters[num_clust]
-        #             final_mask = list()
-        #             final_idx = list()
-        #             # find which nodes are further clustered in this level
-        #             for node_to_check in temp_mask:
-        #                 indices = (mask == node_to_check).nonzero(as_tuple=True)[0]  # Indices where it matches
-        #                 if indices.numel() > 0:  # Check if any match is found
-        #                     final_mask.append(node_to_check)
-        #                     final_idx.append(idx[indices].item())
-        #                 else:
-        #                     continue
-        #             final_mask = torch.tensor(final_mask)
-        #             final_idx = torch.tensor(final_idx) 
-        #             # sort the nodes that exists in the same cluster in the previous level
-        #             alter_ids = {list(sortded_idx.keys())[i]: list(sortded_idx.values())[i] for i in range(len(list(sortded_idx.keys()))) if i in final_mask}
-        #             if len(list(alter_ids.values())) == 0:
-        #                 continue
-        #             min_value = min(list(alter_ids.values()))
-        #             # assign them new ids
-        #             for num_id in range(len(temp_mask)):
-        #                 sortded_idx[temp_mask[num_id]] = min_value + num_id
-        #     count += 1
-
+        sortded_idx = dict()
+        count = 0  
+        while count < len(self.general_cl_id):
+            mask = self.general_mask[count] # which nodes are clustered?
+            idx = self.general_cl_id[count] # the nodes based on the cluster id
+            if len(mask)== self.input_size: # if all nodes are included do not do anything
+                sortded_idx = dict(zip(idx.argsort().tolist(), range(len(idx.tolist())))) 
+            else: # if not all nodes are included, then sort the nodes within the previous cluster
+                if count != 0:
+                    size_clusters, clusters = torch.unique(self.general_cl_id[count-1], return_counts=True) # how many nodes are in each cluster?
+                    prev_mask = self.general_mask[count-1] # which nodes are clustered in the previous cluster?
+                    prev_idx = self.general_cl_id[count-1].argsort() # sort the nodes based on the cluster id in the previous cluster
+                    init_size_of_clusters = 0
+                for num_clust in range(len(size_clusters)):
+                    init_size_of_clusters += size_clusters[num_clust] 
+                    if init_size_of_clusters == size_clusters[0]:  
+                        temp_idx = prev_idx[:init_size_of_clusters] # 
+                        temp_mask = prev_mask[temp_idx]
+                    else:
+                        temp_idx = prev_idx[init_size_of_clusters:init_size_of_clusters+size_clusters[num_clust]]
+                        temp_mask = prev_mask[temp_idx]
+                    final_mask = list()
+                    final_idx = list()
+                    # find which nodes are further clustered in this level
+                    for node_to_check in temp_mask:
+                        indices = (mask == node_to_check).nonzero(as_tuple=True)[0]  # Indices where it matches
+                        if indices.numel() > 0:  # Check if any match is found
+                            final_mask.append(node_to_check)
+                            final_idx.append(idx[indices].item())
+                        else:
+                            continue
+                    final_mask = torch.tensor(final_mask)
+                    final_idx = torch.tensor(final_idx) 
+                    # sort the nodes that exists in the same cluster in the previous level
+                    alter_ids = {list(sortded_idx.keys())[i]: list(sortded_idx.values())[i] for i in range(len(list(sortded_idx.keys()))) if i in final_mask}
+                    if len(list(alter_ids.values())) == 0:
+                        continue
+                    min_value = min(list(alter_ids.values()))
+                    # assign them new ids
+                    for num_id in range(len(temp_mask)):
+                        sortded_idx[temp_mask[num_id]] = min_value + num_id
+            count += 1
         # sort the nodes based on the first clustering
-        idx = self.general_cl_id[0].argsort()
-        sortded_idx = dict(zip(idx.tolist(), range(len(idx.tolist()))))
-        
-        # for colors
-        # clust_node = dict(
-        #     zip(range(len(idx.tolist())), self.general_cl_id[0][idx].tolist())
-        # )
-        # clus, _ = torch.unique(self.general_cl_id[0], return_counts=True)
+        # idx_2 = self.general_cl_id[0].argsort()
+        # sortded_idx_2 = dict(zip(idx_2.tolist(), range(len(idx_2.tolist()))))
+        # if not os.path.exists(new_directory + "./clustered_2/"):
+        #     os.makedirs(new_directory + "./clustered_2/")   
+                 
+        clust_node = dict(
+            zip(range(len(idx.tolist())), self.general_cl_id[0][idx].tolist())
+        )
+        clus, _ = torch.unique(self.general_cl_id[0], return_counts=True)
 
         if not os.path.exists(new_directory + "./clustered/"):
             os.makedirs(new_directory + "./clustered/")
+
         if not os.path.exists(new_directory + "./raw/"):
             os.makedirs(new_directory + "./raw/")
             
@@ -251,9 +252,9 @@ class HMSKGE(nn.Module, Hierarchy):
             plt.clf()
         
             # uncolored
-            sp_i = torch.tensor([sortded_idx[node] for node in sp_i.tolist()]).tolist()
-            sp_j = torch.tensor([sortded_idx[node] for node in sp_j.tolist()]).tolist()
-            plt.scatter(sp_i, sp_j, s=5, c="black", marker="s", alpha=0.8)
+            sp_i_1 = torch.tensor([sortded_idx[node] for node in sp_i.tolist()]).tolist()
+            sp_j_1 = torch.tensor([sortded_idx[node] for node in sp_j.tolist()]).tolist()
+            plt.scatter(sp_i_1, sp_j_1, s=5, c="black", marker="s", alpha=0.8)
             plt.axis("off")  # Turn off axes
             plt.savefig(
                 plot_path + f"/clustered/adjacency_matrix_{relation}.png",
@@ -261,6 +262,17 @@ class HMSKGE(nn.Module, Hierarchy):
                 pad_inches=0,
             )
             plt.clf()
+            
+            # sp_i_2 = torch.tensor([sortded_idx_2[node] for node in sp_i.tolist()]).tolist()
+            # sp_j_2 = torch.tensor([sortded_idx_2[node] for node in sp_j.tolist()]).tolist()
+            # plt.scatter(sp_i_2, sp_j_2, s=5, c="black", marker="s", alpha=0.8)
+            # plt.axis("off")  # Turn off axes
+            # plt.savefig(
+            #     plot_path + f"/clustered_2/adjacency_matrix_{relation}.png",
+            #     bbox_inches="tight",
+            #     pad_inches=0,
+            # )
+            # plt.clf()
             
             # colored
             # nodes_i = {}
