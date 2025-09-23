@@ -31,7 +31,7 @@ This repository provides the implementation of the **HMSKGE model** and baseline
 
 ## Dataset Structure
 
-The repository has the datasets used for training the HMSKGE model. Each dataset folder should include a `train.edgelist` and `test.edgelist`. Supported datasets:
+The repository contains the datasets used for training the HMSKGE model. Each dataset folder must include a train.edgelist and a test.edgelist. 
 
 - **`data/kinships/`**: Kinship dataset  
 - **`data/yago/`**: YAGO dataset  
