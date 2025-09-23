@@ -35,7 +35,7 @@ The repository has the datasets used for training the HMSKGE model. Each dataset
 
 - **`data/kinships/`**: Kinship dataset  
 - **`data/yago/`**: YAGO dataset  
-- **`data/freebase/`**: Ferebase dataset  
+- **`data/freebase/`**: Freebase dataset  
 - **`data/wordnet/`**: WordNet dataset  
 
 ---
