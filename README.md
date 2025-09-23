@@ -1,6 +1,6 @@
 # Hierarchically Metric Structured Knowledge Graph Embeddings (HMSKGE)
 
-This repository provides the implementation of the **HMSKGE model** and baseline knowledge graph embedding (KGE) models, as presented in the HMSKGE paper. The framework supports training, evaluation, cross-validation, and link prediction tasks.
+This repository provides the implementation of the **HMSKGE model** and baseline knowledge graph embedding (KGE) models. The framework supports training, evaluation, cross-validation, and link prediction tasks.
 
 ---
 
@@ -25,17 +25,55 @@ This repository provides the implementation of the **HMSKGE model** and baseline
 - **`models/rescal.py`**: Traditional **RESCAL** model with Alternating Least Squares (ALS) optimization.
 
 ### **Execution**
-- **`run.py`**: Main entry point to train, evaluate, or cross-validate HMSKGE or baseline models. Supports argument parsing and GPU configuration.
+- **`run.py`**: Main entry point to train, evaluate, or cross-validate HMSKGE or baseline models. Supports argument parsing, GPU configuration, and hyperparameter tuning.
+
+---
+
+## Dataset Structure
+
+The repository has the datasets used for training the HMSKGE model. Each dataset folder should include a `train.edgelist` and `test.edgelist`. Supported datasets:
+
+- **`data/kinships/`**: Kinship dataset  
+- **`data/yago/`**: YAGO dataset  
+- **`data/ferebase/`**: Ferebase dataset  
+- **`data/wordnet/`**: WordNet dataset  
+
+Folder structure:
+```
+data/<dataset_name>/
+├── train.edgelist
+└── test.edgelist
+```
+---
 
 ## Example Usage
 
+### Training HMSKGE
 ```bash
-# Training HMSKGE
-python run.py --procedure train --dataset ../data/kinships/ --save_path ../results/kinships/ --dim 16 --epoch_num 500
+python run.py --procedure train \
+  --dataset ../data/kinships/ \
+  --save_path ../results/kinships/ \
+  --dim 16 \
+  --epoch_num 500
+```
 
-# Evaluating a trained model
-python run.py --procedure evaluate --action prepare --dataset ../data/kinships/ --save_path ../results/kinships/
-python run.py --procedure evaluate --action predict --dataset ../data/kinships/ --save_path ../results/kinships/
+### Evaluating a trained model
+```bash
+# Prepare the test set (negative sampling)
+python run.py --procedure evaluate --action prepare \
+  --dataset ../data/kinships/ \
+  --save_path ../results/kinships/
 
-# Cross-validation / grid search
-python run.py --procedure train_test --dataset ../data/kinships/ --num_folds 5 --epoch_num 500
+# Predict using trained embeddings
+python run.py --procedure evaluate --action predict \
+  --dataset ../data/kinships/ \
+  --save_path ../results/kinships/
+```
+
+### Train and test a model
+```bash
+python run.py --procedure train_test \
+  --dataset ../data/kinships/ \
+  --num_folds 5 \
+  --epoch_num 500
+```
