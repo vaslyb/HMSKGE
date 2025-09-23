@@ -42,32 +42,16 @@ The repository has the datasets used for training the HMSKGE model. Each dataset
 
 ## Example Usage
 
-### Training HMSKGE
+### Training and testing HMSKGE
 ```bash
-python run.py --procedure train \
+python run.py \
   --dataset ../data/kinships/ \
   --save_path ../results/kinships/ \
   --dim 16 \
-  --epoch_num 500
-```
-
-### Evaluating a trained model
-```bash
-# Prepare the test set (negative sampling)
-python run.py --procedure evaluate --action prepare \
-  --dataset ../data/kinships/ \
-  --save_path ../results/kinships/
-
-# Predict using trained embeddings
-python run.py --procedure evaluate --action predict \
-  --dataset ../data/kinships/ \
-  --save_path ../results/kinships/
-```
-
-### Train and test a model
-```bash
-python run.py --procedure train_test \
-  --dataset ../data/kinships/ \
-  --num_folds 5 \
-  --epoch_num 500
+  --epoch_num 500 \
+  --likelihood HMSKGE \
+  --effects True \
+  --lr 0.01 \
+  --clamp 1 \
+  train_test
 ```
