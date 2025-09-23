@@ -38,12 +38,6 @@ The repository has the datasets used for training the HMSKGE model. Each dataset
 - **`data/freebase/`**: Ferebase dataset  
 - **`data/wordnet/`**: WordNet dataset  
 
-Folder structure:
-```
-data/<dataset_name>/
-├── train.edgelist
-└── test.edgelist
-```
 ---
 
 ## Example Usage
