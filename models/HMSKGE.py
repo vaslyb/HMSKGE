@@ -9,7 +9,7 @@ import time
 
 class HMSKGE(nn.Module, Hierarchy):
     """
-    HMSKGE: Hierarchical Multi-Relational Knowledge Graph Embedding Model.
+    HMSKGE: Hierarchical Metric Structured Knowledge Graph-Embedding Model.
 
     This model combines hierarchical K-means clustering (via the Hierarchy class)
     with latent embeddings for multi-relational graph learning.
@@ -344,3 +344,4 @@ class HMSKGE(nn.Module, Hierarchy):
         log_likelihood_sparse = torch.sum(logit_u) - thetas - analytical_blocks_likelihood
         torch.cuda.empty_cache()
         return log_likelihood_sparse
+
