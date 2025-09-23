@@ -1,14 +1,41 @@
 # Hierarchically Metric Structured Knowledge Graph Embeddings (HMSKGE)
 
-This repository contains the code implementation for the models presented in the HMSKGE paper.
+This repository provides the implementation of the **HMSKGE model** and baseline knowledge graph embedding (KGE) models, as presented in the HMSKGE paper. The framework supports training, evaluation, cross-validation, and link prediction tasks.
 
-### Directory Structure
+---
 
-- **`graphbase/graphbase.py`**: Handles reading and modifying graphs.
-- **`link_prediction/link_prediction.py`**: Prepares datasets and performs model inference.
-- **`models/kmeans.py`** and **`models/hierarchy.py`**: Used for the hierarchical clustering in the HMSKGE model.
-- **`models/HMSKGE.py`**: Implements the HMSKGE model.
-- **`models/baselines.py`**: Contains baseline models (Bernoulli, Poisson, LDM) referenced in the paper.
-- **`run.py`**: Serves as the main script to integrate and execute all modules.
+## Directory Structure
 
-This organization ensures that you can easily navigate the codebase and reproduce the results discussed in the paper.
+### **Graph Handling**
+- **`graphbase/graphbase.py`**: Utilities for reading, modifying, and processing graphs.
+
+### **Link Prediction**
+- **`link_prediction/link_prediction.py`**: Prepares datasets for training/testing and performs model inference, including negative sampling and ROC-AUC evaluation.
+
+### **Hierarchical Modeling**
+- **`models/kmeans.py`**: K-means clustering for hierarchy construction in HMSKGE.  
+- **`models/hierarchy.py`**: Utilities for constructing hierarchical structures over entities/relations.
+
+### **Models**
+- **`models/HMSKGE.py`**: Implementation of the HMSKGE model.  
+- **`models/baselines.py`**: Baseline models for comparison:
+  - Bernoulli
+  - Poisson
+  - LDM  
+- **`models/rescal.py`**: Traditional **RESCAL** model with Alternating Least Squares (ALS) optimization.
+
+### **Execution**
+- **`run.py`**: Main entry point to train, evaluate, or cross-validate HMSKGE or baseline models. Supports argument parsing and GPU configuration.
+
+## Example Usage
+
+```bash
+# Training HMSKGE
+python run.py --procedure train --dataset ../data/kinships/ --save_path ../results/kinships/ --dim 16 --epoch_num 500
+
+# Evaluating a trained model
+python run.py --procedure evaluate --action prepare --dataset ../data/kinships/ --save_path ../results/kinships/
+python run.py --procedure evaluate --action predict --dataset ../data/kinships/ --save_path ../results/kinships/
+
+# Cross-validation / grid search
+python run.py --procedure train_test --dataset ../data/kinships/ --num_folds 5 --epoch_num 500

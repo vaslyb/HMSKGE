@@ -5,18 +5,32 @@ from copy import deepcopy
 
 
 class Hierarchy:
+    """
+    Hierarchy class to construct a hierarchical clustering tree using K-means.
+
+    Attributes:
+        minimum_points (int): Minimum number of points required to split a cluster.
+        init_layer_split (int): Initial number of clusters at the first layer.
+        max_layers (int): Maximum depth of the hierarchy (3 * init_layer_split).
+        cond_control (float): Condition control parameter for K-means.
+        general_mask (list): Stores node masks for each level of the tree.
+        general_cl_id (list): Stores cluster IDs for each level of the tree.
+        leaf_centroids (list): Centroids of leaf clusters.
+        general_centroids_sub (list): Centroids of clusters at each level.
+        K_leafs (int): Total number of leaf clusters.
+    """
+
     def __init__(self, minimum_points, init_layer_split):
         self.minimum_points = minimum_points
         self.init_layer_split = init_layer_split
-        self.thetas = []
         self.max_layers = 3 * init_layer_split
         self.cond_control = 0.001
+
+        # Tracking cluster assignments and masks
         self.general_mask = []
         self.general_cl_id = []
 
-    def kmeans_tree_recursively(self, depth, initial_cntrs):
-        self.general_mask = []
-        self.general_cl_id = []
+        # Other initialization
         self.leaf_centroids = []
         self.general_centroids_sub = []
         self.missing_center_i = []
@@ -26,9 +40,33 @@ class Hierarchy:
         self.split_history = []
         self.total_K = int(self.init_layer_split)
 
-        # first iteration
-        # initialize kmeans with number of clusters equal to logN
+    # -----------------------
+    # Main Recursive Clustering
+    # -----------------------
+    def kmeans_tree_recursively(self, depth, initial_cntrs):
+        """
+        Recursively constructs a hierarchical K-means tree.
+
+        Args:
+            depth (int): Maximum depth of the hierarchy to grow.
+            initial_cntrs (torch.Tensor): Initial cluster centroids for the first K-means.
+        
+        Returns:
+            torch.Tensor: Centroids of the first layer.
+        """
+        # Reset general storage
+        self.general_mask = []
+        self.general_cl_id = []
+        self.leaf_centroids = []
+        self.general_centroids_sub = []
+
         flag_uneven_split = False
+        global_cl = torch.zeros(self.latent_z.shape[0]).long()
+        initial_mask = torch.arange(self.latent_z.shape[0])
+        init_id = 0
+        sum_leafs = 0
+
+        # Initialize K-means for the first layer
         model = Kmeans(
             cond_control=self.cond_control,
             k_centers=int(self.init_layer_split),
@@ -39,94 +77,87 @@ class Hierarchy:
         sparse_mask, cl_idx, local_idx, sq_distance = model.Kmeans_run(
             deepcopy(self.latent_z.detach()), self.latent_z
         )
+
         self.general_mask.append(torch.arange(self.input_size))
         self.general_cl_id.append(cl_idx)
         self.centroids_layer1 = model.centroids
         full_prev_cl = cl_idx
         first_centers = model.centroids.detach()
-        # flags shows if all clusters will be partioned later on
         split_flag = 1
-        global_cl = torch.zeros(self.latent_z.shape[0]).long()
-        initial_mask = torch.arange(self.latent_z.shape[0])
-        init_id = 0
-        sum_leafs = 0
+
+        # Handle missing data if present
         if self.missing_data:
             self.missing_data_positions(cl_idx, sparse_mask, first_layer=True)
+
+        # -----------------------
+        # Hierarchical Recursion
+        # -----------------------
         for i in range(depth):
             if i == self.max_layers:
-                self.cond_control = 10 * self.cond_control
+                self.cond_control *= 10
                 print(self.cond_control)
             if i > 29:
                 print(i)
-            # datapoints in each of the corresponding clusters
+
             # Compute points in each cluster
             assigned_points = torch.zeros(sparse_mask.shape[0])
             assigned_points[torch.sparse.sum(sparse_mask, 1)._indices()[0]] = (
                 torch.sparse.sum(sparse_mask, 1)._values()
             )
-            # Splitting criterion decides if a cluster has enough points to be binary splitted
+
+            # Determine which clusters can be split
             self.splitting_criterion = assigned_points > self.minimum_points
-            # datapoints required for further splitting
+
+            # Mask indicating points available for splitting
             self.mask_split = torch.sparse.mm(
                 sparse_mask.transpose(0, 1),
                 self.splitting_criterion.unsqueeze(-1).float(),
-            )
-            self.mask_split = self.mask_split.squeeze(-1).bool()
-            # split_flags shows if all cluster in the same level will be partioned in the next layer of the tree
-            split_flag = self.splitting_criterion.sum() == int(sparse_mask.shape[0])
-            # if not all of the clusters have enough points to be partioned
-            # save them as leaf nodes and create the mask for the analytical calculations
-            if not split_flag:
-                # erion shows the leaf nodes
-                erion = (assigned_points <= self.minimum_points) & (assigned_points > 0)
-                # if we have leaf nodes in this tree level give them global ids
-                if erion.sum() > 0:
-                    # keep the leaf nodes for visualization
-                    with torch.no_grad():
-                        self.leaf_centroids.append(model.centroids[erion])
-                    # sum_leafs makes sure no duplicates exist in the cluster id
-                    sum_leafs = sum_leafs + erion.sum()
+            ).squeeze(-1).bool()
 
-                    # global unique cluster ids to be used
+            # Check if all clusters in this layer are eligible for splitting
+            split_flag = self.splitting_criterion.sum() == int(sparse_mask.shape[0])
+
+            # Process leaf nodes (clusters not eligible for splitting)
+            if not split_flag:
+                leaf_mask = (assigned_points <= self.minimum_points) & (assigned_points > 0)
+                if leaf_mask.sum() > 0:
+                    with torch.no_grad():
+                        self.leaf_centroids.append(model.centroids[leaf_mask])
+
+                    sum_leafs += leaf_mask.sum()
                     clu_ids = torch.arange(init_id, sum_leafs)
-                    # vector of K size assigned with unique cluster for the leaf nodes, zero elsewhere
                     cl_vec = torch.zeros(sparse_mask.shape[0]).long()
-                    cl_vec[erion] = clu_ids
-                    # initial starting point for next level of ids, so no duplicates exist
+                    cl_vec[leaf_mask] = clu_ids
                     init_id = sum_leafs
-                    # mask_leaf allocates the unique cluster id to the proper nodes, e.g. (for the first row if node 1 belongs to cl: 4) 1 0 0 0 * 4 0 0 0 = 4
+
                     mask_leaf = torch.sparse.mm(
                         sparse_mask.transpose(0, 1), cl_vec.unsqueeze(-1).float()
                     )
-                    # gl_idx takes the global node ids for the mask
+
                     gl_idx = torch.sparse.mm(
-                        sparse_mask.transpose(0, 1), erion.unsqueeze(-1).float()
-                    )
-                    gl_idx = gl_idx.squeeze(-1).bool()
-                    # gl_idx2 keeps the local gl_idx for the case of a sub network split i.e. N_total != N split
+                        sparse_mask.transpose(0, 1), leaf_mask.unsqueeze(-1).float()
+                    ).squeeze(-1).bool()
+
                     gl_idx2 = gl_idx
                     if gl_idx.shape[0] != global_cl.shape[0]:
-                        # in the case of uneven split the initial mask keeps track of the global node ids
                         gl_idx = initial_mask[gl_idx].long()
-                    # give the proper cl ids to the proper nodes
+
                     global_cl[gl_idx] = mask_leaf.long().squeeze(-1)[gl_idx2]
                     self.K_leafs = sum_leafs
-            centers = model.centroids
+
+            # Stop recursion if no cluster is splittable
             if self.splitting_criterion.sum() == 0:
                 break
 
-            # local clusters to be splitted
+            # Get indices of clusters to split
             splited_cl_ids_i = torch.where(self.splitting_criterion.float() == 1)[0]
 
             if not split_flag:
                 flag_uneven_split = True
-                # rename ids so they start from 0 to total splitted
                 splited_cl_ids_j = torch.arange(splited_cl_ids_i.shape[0])
-                # create sparse locations of K_old x K_new
                 index_split = torch.cat(
                     (splited_cl_ids_i.unsqueeze(0), splited_cl_ids_j.unsqueeze(0)), 0
                 )
-                # rename old ids K_old to K_new, NxK mm KxK_new (this matrix acts as the translator, i.e the previous first to be splitted i.e. 5 now becomes the zero one)
                 self.ind, self.val = spspmm(
                     sparse_mask._indices()[[1, 0]],
                     torch.ones(sparse_mask._indices().shape[1]),
@@ -140,10 +171,11 @@ class Hierarchy:
                 initial_mask = initial_mask[self.ind[0, :].long()]
                 self.mask_split = initial_mask
                 cl_idx = self.ind[1, :].long()
+
             if flag_uneven_split:
-                # translate the different size of splits to the total N of the network
                 self.mask_split = initial_mask
 
+            # Run K-means for the next layer
             model = Kmeans(
                 cond_control=self.cond_control,
                 k_centers=2 * int(splited_cl_ids_i.shape[0]),
@@ -151,8 +183,8 @@ class Hierarchy:
                 split_mask=self.mask_split,
                 previous_cl_idx=cl_idx,
                 full_prev_cl=full_prev_cl,
-                prev_centers=centers.detach()[self.splitting_criterion],
-                full_prev_centers=centers.detach(),
+                prev_centers=model.centroids.detach()[self.splitting_criterion],
+                full_prev_centers=model.centroids.detach(),
                 centroids_split=self.splitting_criterion,
                 assigned_points=assigned_points,
                 sq_distance=sq_distance,
@@ -161,19 +193,19 @@ class Hierarchy:
                 retain_structure=False,
                 device=self.device,
             )
+
             sparse_mask, cl_idx, local_idx, sq_distance = model.Kmeans_run(
                 deepcopy(self.latent_z.detach()[self.mask_split]),
                 self.latent_z[self.mask_split],
             )
+
             full_prev_cl = cl_idx
-            if cl_idx.shape[0] == self.input_size:
-                self.general_mask.append(torch.arange(self.input_size))
-            else:
-                self.general_mask.append(self.mask_split)
+            self.general_mask.append(torch.arange(self.input_size) if cl_idx.shape[0] == self.input_size else self.mask_split)
             starting_center_id = self.total_K
             self.total_K += 2 * int(self.splitting_criterion.sum())
             self.general_cl_id.append(cl_idx + starting_center_id)
             self.general_centroids_sub.append(model.centroids)
+
             if self.missing_data:
                 self.missing_data_positions(
                     cl_idx,
@@ -181,22 +213,24 @@ class Hierarchy:
                     starting_center_id=starting_center_id,
                     first_layer=False,
                 )
-        self.global_cl_likelihood_mask(global_cl)
 
+        self.global_cl_likelihood_mask(global_cl)
         return first_centers
 
+    # -----------------------
+    # Utility Methods
+    # -----------------------
     def global_cl_likelihood_mask(self, global_cl):
         """
-        Returns the indexes of the mask required for the analytical evaluations of the last layer of the tree
+        Compute mask required for analytical evaluation of the last layer.
 
+        Args:
+            global_cl (torch.Tensor): Global cluster assignments for all nodes.
         """
-        # make it to start from zero rather than 1
         N_values = torch.arange(global_cl.shape[0])
         indices_N_K = torch.cat([N_values.unsqueeze(0), global_cl.unsqueeze(0)], 0)
         values = torch.ones(global_cl.shape[0])
         self.global_cl = global_cl
-        # if matrices are not coalesced it does not work
-        # Enforce it with 'coalesced=True'
 
         indexC, valueC = spspmm(
             indices_N_K,
@@ -208,133 +242,5 @@ class Hierarchy:
             global_cl.shape[0],
             coalesced=True,
         )
-        mask_leafs = indexC[0] < indexC[1]
-        self.analytical_i = indexC[0][mask_leafs]
-        self.analytical_j = indexC[1][mask_leafs]
-
-    def missing_data_positions(
-        self, cluster_idx, sparse_mask, starting_center_id=None, first_layer=False
-    ):
-        if first_layer:
-            center_info_i = cluster_idx[self.removed_i]
-            center_info_j = cluster_idx[self.removed_j]
-            mask_centers = center_info_i != center_info_j
-            self.first_missing_center_i = center_info_i[mask_centers]
-            self.first_missing_center_j = center_info_j[mask_centers]
-            self.removed_bias_i.append(self.removed_i[mask_centers])
-            self.removed_bias_j.append(self.removed_j[mask_centers])
-        else:
-            if self.mask_split.shape[0] < self.input_size:
-                # prepare mask to translate missing connections to uneven splits
-                # N'xN NxN NxN'
-                indices_translator = torch.cat(
-                    [
-                        torch.arange(self.mask_split.shape[0]).unsqueeze(0),
-                        self.mask_split.unsqueeze(0),
-                    ],
-                    0,
-                )
-                missing_connections = torch.cat(
-                    [self.removed_i.unsqueeze(0), self.removed_j.unsqueeze(0)], 0
-                )
-                indexC, valueC = spspmm(
-                    missing_connections,
-                    torch.ones(missing_connections.shape[1]),
-                    indices_translator[[1, 0]],
-                    torch.ones(indices_translator.shape[1]),
-                    self.input_size,
-                    self.input_size,
-                    self.mask_split.shape[0],
-                    coalesced=True,
-                )
-                if valueC.shape[0] == 0:
-                    return
-                indexC, valueC = spspmm(
-                    indices_translator,
-                    torch.ones(indices_translator.shape[1]),
-                    indexC,
-                    valueC,
-                    self.mask_split.shape[0],
-                    self.input_size,
-                    self.mask_split.shape[0],
-                    coalesced=True,
-                )
-
-                center_info_i = cluster_idx[indexC[0]]
-                center_info_j = cluster_idx[indexC[1]]
-                # calculate minimum even centroids to distinguish which ones belong on the same branch
-                binary_mask_even_minimum = (
-                    torch.minimum(center_info_i, center_info_j) % 2
-                ) == 0
-                binary_mask_branch_mask = torch.abs(center_info_i - center_info_j) == 1
-                final_mask_keep = binary_mask_even_minimum * binary_mask_branch_mask
-
-                center_info_i = center_info_i[final_mask_keep]
-                center_info_j = center_info_j[final_mask_keep]
-
-                indexC, valueC = spspmm(
-                    missing_connections,
-                    (missing_connections[1] + 1).float(),
-                    indices_translator[[1, 0]],
-                    torch.ones(indices_translator.shape[1]),
-                    self.input_size,
-                    self.input_size,
-                    self.mask_split.shape[0],
-                    coalesced=True,
-                )
-                indexC, valueC = spspmm(
-                    indices_translator,
-                    torch.ones(indices_translator.shape[1]),
-                    indexC,
-                    valueC,
-                    self.mask_split.shape[0],
-                    self.input_size,
-                    self.mask_split.shape[0],
-                    coalesced=True,
-                )
-                removed_j_from_og = (valueC - 1).long()
-
-                indexC, valueC = spspmm(
-                    missing_connections,
-                    (missing_connections[0] + 1).float(),
-                    indices_translator[[1, 0]],
-                    torch.ones(indices_translator.shape[1]),
-                    self.input_size,
-                    self.input_size,
-                    self.mask_split.shape[0],
-                    coalesced=True,
-                )
-                indexC, valueC = spspmm(
-                    indices_translator,
-                    torch.ones(indices_translator.shape[1]),
-                    indexC,
-                    valueC,
-                    self.mask_split.shape[0],
-                    self.input_size,
-                    self.mask_split.shape[0],
-                    coalesced=True,
-                )
-                removed_i_from_og = (valueC - 1).long()
-
-                self.missing_center_i.append(center_info_i + starting_center_id)
-                self.missing_center_j.append(center_info_j + starting_center_id)
-                self.removed_bias_i.append(removed_i_from_og[final_mask_keep])
-                self.removed_bias_j.append(removed_j_from_og[final_mask_keep])
-            else:
-                center_info_i = cluster_idx[self.removed_i]
-                center_info_j = cluster_idx[self.removed_j]
-                # calculate minimum even centroids to distinguish which ones belong on the same branch
-                binary_mask_even_minimum = (
-                    torch.minimum(center_info_i, center_info_j) % 2
-                ) == 0
-                binary_mask_branch_mask = torch.abs(center_info_i - center_info_j) == 1
-                final_mask_keep = binary_mask_even_minimum * binary_mask_branch_mask
-
-                # clusters to keep
-                center_info_i = center_info_i[final_mask_keep]
-                center_info_j = center_info_j[final_mask_keep]
-
-                self.missing_center_i.append(center_info_i + starting_center_id)
-                self.missing_center_j.append(center_info_j + starting_center_id)
-                self.removed_bias_i.append(self.removed_i[final_mask_keep])
-                self.removed_bias_j.append(self.removed_j[final_mask_keep])
+        self.analytical_i = indexC[0]
+        self.analytical_j = indexC[1]
