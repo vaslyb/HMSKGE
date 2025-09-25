@@ -1,57 +1,20 @@
 import torch
-from models.kmeans import KMeans
+from models.kmeans import Kmeans
 from torch_sparse import spspmm
 from copy import deepcopy
 
 
 class Hierarchy:
-    """
-    Hierarchy class to construct a hierarchical clustering tree using K-means.
-
-    Attributes:
-        minimum_points (int): Minimum number of points required to split a cluster.
-        init_layer_split (int): Initial number of clusters at the first layer.
-        max_layers (int): Maximum depth of the hierarchy (3 * init_layer_split).
-        cond_control (float): Condition control parameter for K-means.
-        general_mask (list): Stores node masks for each level of the tree.
-        general_cl_id (list): Stores cluster IDs for each level of the tree.
-        leaf_centroids (list): Centroids of leaf clusters.
-        general_centroids_sub (list): Centroids of clusters at each level.
-        K_leafs (int): Total number of leaf clusters.
-    """
-
     def __init__(self, minimum_points, init_layer_split):
         self.minimum_points = minimum_points
         self.init_layer_split = init_layer_split
+        self.thetas = []
         self.max_layers = 3 * init_layer_split
         self.cond_control = 0.001
-
-        # Tracking cluster assignments and masks
         self.general_mask = []
         self.general_cl_id = []
 
-        # Other initialization
-        self.leaf_centroids = []
-        self.general_centroids_sub = []
-        self.missing_center_i = []
-        self.missing_center_j = []
-        self.removed_bias_i = []
-        self.removed_bias_j = []
-        self.split_history = []
-        self.total_K = int(self.init_layer_split)
-
-    # -----------------------
-    # Main Recursive Clustering
-    # -----------------------
     def kmeans_tree_recursively(self, depth, initial_cntrs):
-        """
-        Recursively builds a hierarchical KMeans tree on the latent space.
-
-        This function performs iterative KMeans clustering on the latent
-        representations `self.latent_z`, splitting clusters recursively
-        according to a minimum points criterion and maximum depth. Leaf
-        clusters are stored separately, and uneven splits are handled.
-        """
         self.general_mask = []
         self.general_cl_id = []
         self.leaf_centroids = []
@@ -66,14 +29,14 @@ class Hierarchy:
         # first iteration
         # initialize kmeans with number of clusters equal to logN
         flag_uneven_split = False
-        model = KMeans(
+        model = Kmeans(
             cond_control=self.cond_control,
             k_centers=int(self.init_layer_split),
             dimensions=self.latent_z.shape,
             init_cent=initial_cntrs,
             device=self.device,
         )
-        sparse_mask, cl_idx, local_idx, sq_distance = model.run(
+        sparse_mask, cl_idx, local_idx, sq_distance = model.Kmeans_run(
             deepcopy(self.latent_z.detach()), self.latent_z
         )
         self.general_mask.append(torch.arange(self.input_size))
@@ -181,7 +144,7 @@ class Hierarchy:
                 # translate the different size of splits to the total N of the network
                 self.mask_split = initial_mask
 
-            model = KMeans(
+            model = Kmeans(
                 cond_control=self.cond_control,
                 k_centers=2 * int(splited_cl_ids_i.shape[0]),
                 dimensions=self.latent_z[self.mask_split].shape,
@@ -198,7 +161,7 @@ class Hierarchy:
                 retain_structure=False,
                 device=self.device,
             )
-            sparse_mask, cl_idx, local_idx, sq_distance = model.run(
+            sparse_mask, cl_idx, local_idx, sq_distance = model.Kmeans_run(
                 deepcopy(self.latent_z.detach()[self.mask_split]),
                 self.latent_z[self.mask_split],
             )
@@ -222,20 +185,18 @@ class Hierarchy:
 
         return first_centers
 
-    # -----------------------
-    # Utility Methods
-    # -----------------------
     def global_cl_likelihood_mask(self, global_cl):
         """
-        Compute mask required for analytical evaluation of the last layer.
+        Returns the indexes of the mask required for the analytical evaluations of the last layer of the tree
 
-        Args:
-            global_cl (torch.Tensor): Global cluster assignments for all nodes.
         """
+        # make it to start from zero rather than 1
         N_values = torch.arange(global_cl.shape[0])
         indices_N_K = torch.cat([N_values.unsqueeze(0), global_cl.unsqueeze(0)], 0)
         values = torch.ones(global_cl.shape[0])
         self.global_cl = global_cl
+        # if matrices are not coalesced it does not work
+        # Enforce it with 'coalesced=True'
 
         indexC, valueC = spspmm(
             indices_N_K,
@@ -249,3 +210,4 @@ class Hierarchy:
         )
         self.analytical_i = indexC[0]
         self.analytical_j = indexC[1]
+

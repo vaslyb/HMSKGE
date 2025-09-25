@@ -25,7 +25,6 @@ class Baselines(torch.nn.Module):
         weights=-1,
         scheduler= False
     ):
-        
         super(Baselines, self).__init__()
         torch.cuda.manual_seed_all(seed)
         torch.manual_seed(seed)
