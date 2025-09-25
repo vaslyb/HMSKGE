@@ -131,6 +131,7 @@ class HMSKGE(nn.Module, Hierarchy):
         self.init_layer_idx = torch.triu_indices(int(self.init_layer_split), int(self.init_layer_split), 1)
         self.cluster_evolution = []
         self.mask_evolution = []
+        self.lr = lr
 
         # ---------------------------
         # Latent tensors
@@ -187,6 +188,17 @@ class HMSKGE(nn.Module, Hierarchy):
         """Convert hex string to RGB tuple."""
         hex_color = hex_color.lstrip("#")
         return tuple(int(hex_color[i: i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+    def get_params(self):
+        return (
+            self.__z,
+            torch.zeros(1),
+            self.latent_z_RW[:, :, :, 0],
+            self.latent_z_RW[:, :, :, 1],
+            self.beta,
+            self.gamma,
+        )
 
     # ---------------------------
     # Latent tensor normalization
@@ -277,17 +289,290 @@ class HMSKGE(nn.Module, Hierarchy):
         return centroids
 
     def approximation_blocks(self, temporary_beta, temporary_gamma):
-        """
-        Calculate approximation terms using hierarchical centroids.
+        # UPDATE the fractal structure some epochs
+        if self.build_hierarchy:
+            self.center_history = []
 
-        Returns
-        -------
-        theta_approx : torch.Tensor
-            Approximated likelihood contribution from hierarchical blocks.
-        """
-        # Implementation follows the original code with centroids, pairwise distances, etc.
-        # ...
-        pass  # Keep the original detailed code here
+            self.build_hierarchy = False
+            # centroids of the kmean procedure
+            self.first_centers = torch.randn(
+                int(self.init_layer_split), self.latent_dim, device=self.device
+            )
+            init_centroids = self.kmeans_tree_recursively(
+                depth=80, initial_cntrs=self.first_centers
+            )
+            self.first_centers = init_centroids
+            # total number of centroids of the hierarchy
+            self.center_history = []
+
+            # cluster assignemnts based on the whole fractal structure
+            self.k_i = torch.cat(self.general_cl_id)
+            self.N_j = torch.cat(self.general_mask)
+            # calculate total NxK spase mask of cluster allocation
+            self.general_matrix = torch.sparse_coo_tensor(
+                torch.cat((self.k_i.unsqueeze(0), self.N_j.unsqueeze(0)), 0),
+                torch.ones(self.N_j.shape[0]),
+                torch.Size([self.total_K, self.input_size]),
+            )
+
+            # pairwise distances of the subsequent centroids
+            total_centroids = torch.cat(self.general_centroids_sub)
+            for h_i in range(len(self.general_centroids_sub)):
+                self.center_history.append(self.general_centroids_sub[h_i].shape[0])
+            self.all_centroids = torch.cat((self.centroids_layer1, total_centroids))
+
+            # create the KxK  distance matrix
+
+            sparse_k_idx = (
+                torch.arange(
+                    self.init_layer_split,
+                    self.init_layer_split + total_centroids.shape[0],
+                )
+                .long()
+                .view(-1, 2)
+                .transpose(0, 1)
+            )
+            self.final_idx = torch.cat((self.init_layer_idx, sparse_k_idx), 1)
+
+
+            centroids_temp = self.centroids_layer1.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_1 = centroids_temp[:, :, :, 0]
+
+            centroids_temp_2 = centroids_temp[:, :, :, 1]
+
+            l1_dist = torch.cdist(centroids_temp_1, centroids_temp_2) ** 2
+
+            i_u, j_u = torch.triu_indices(
+                self.centroids_layer1.shape[0], self.centroids_layer1.shape[0], 1
+            )
+
+            self.l1_dist_up = torch.exp(-0.5 * l1_dist[:, i_u, j_u])
+            self.l1_dist_lo = torch.exp(-0.5 * l1_dist[:, j_u, i_u])
+
+            centroids_temp_sub = total_centroids.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_sub_1 = centroids_temp_sub[:, :, :, 0]
+            centroids_temp_sub_2 = centroids_temp_sub[:, :, :, 1]
+            self.k_distance_sub11 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                )
+                ** 2
+            )
+            self.k_distance_sub12 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                )
+                ** 2
+            )
+
+            ij_centroids = torch.cat((self.l1_dist_up, self.k_distance_sub11), 1).view(
+                -1
+            )
+            ji_centroids = torch.cat((self.l1_dist_lo, self.k_distance_sub12), 1).view(
+                -1
+            )
+
+            self.sum_cl_idx_1 = (
+                torch.sparse.mm(
+                    self.general_matrix,
+                    torch.exp(torch.clamp(temporary_beta, max=self.clamp)),
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+            self.sum_cl_idx_2 = (
+                torch.sparse.mm(
+                    self.general_matrix,
+                    torch.exp(torch.clamp(temporary_gamma, max=self.clamp)),
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+            self.trail_mask = torch.arange(
+                self.k_distance_sub11.shape[0]
+            ).repeat_interleave(self.final_idx[0].shape[0]) * (self.final_idx.max() + 1)
+            self.final_final_idx = (
+                self.final_idx.repeat(1, self.k_distance_sub11.shape[0])
+                + self.trail_mask
+            )
+
+            theta_approx_up = torch.mm(
+                self.sum_cl_idx_1.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx,
+                        ij_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_2.view(-1, 1),
+                    )
+                ),
+            ).sum()
+            theta_approx_low = torch.mm(
+                self.sum_cl_idx_2.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx[[1, 0]],
+                        ji_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_1.view(-1, 1),
+                    )
+                ),
+            ).sum()
+
+        # KEEPS the fractal structure as it is
+        else:
+            for i in range(100):
+                if i == 0:
+                    with torch.no_grad():
+                        self.all_centroids = self.update_clusters_local()
+                        previous_centers = self.all_centroids
+                else:
+                    with torch.no_grad():
+                        self.all_centroids = self.update_clusters_local()
+                    if i % 5 == 0:
+                        if (
+                            self.pdist_tol1(previous_centers, self.all_centroids).sum()
+                            < 1e-3
+                        ):
+                            break
+                    previous_centers = self.all_centroids.detach()
+            self.all_centroids = self.update_clusters_local()
+            self.general_matrix = torch.sparse_coo_tensor(
+                torch.cat((self.k_i.unsqueeze(0), self.N_j.unsqueeze(0)), 0),
+                torch.ones(self.N_j.shape[0]),
+                torch.Size([self.total_K, self.input_size]),
+            )
+
+            self.centroids_layer1 = self.all_centroids[0 : int(self.init_layer_split)]
+            self.first_centers = self.centroids_layer1.detach()
+
+            total_centroids = self.all_centroids[int(self.init_layer_split) :]
+
+            centroids_temp = self.centroids_layer1.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_1 = centroids_temp[:, :, :, 0]
+
+            centroids_temp_2 = centroids_temp[:, :, :, 1]
+
+            l1_dist = torch.cdist(centroids_temp_1, centroids_temp_2) ** 2
+
+            i_u, j_u = torch.triu_indices(
+                self.centroids_layer1.shape[0], self.centroids_layer1.shape[0], 1
+            )
+
+            self.l1_dist_up = torch.exp(-0.5 * l1_dist[:, i_u, j_u])
+            self.l1_dist_lo = torch.exp(-0.5 * l1_dist[:, j_u, i_u])
+            centroids_temp_sub = total_centroids.reshape(
+                -1, self.num_rel, self.true_latent_dim, 2
+            ).permute(1, 0, 2, 3)
+            centroids_temp_sub_1 = centroids_temp_sub[:, :, :, 0]
+            centroids_temp_sub_2 = centroids_temp_sub[:, :, :, 1]
+            self.k_distance_sub11 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                )
+                ** 2
+            )
+            self.k_distance_sub12 = torch.exp(
+                -0.5
+                * self.pdist(
+                    centroids_temp_sub_1.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 1, :],
+                    centroids_temp_sub_2.view(
+                        self.num_rel, -1, 2, centroids_temp_sub_1.shape[-1]
+                    )[:, :, 0, :],
+                )
+                ** 2
+            )
+
+            ij_centroids = torch.cat((self.l1_dist_up, self.k_distance_sub11), 1).view(
+                -1
+            )
+            ji_centroids = torch.cat((self.l1_dist_lo, self.k_distance_sub12), 1).view(
+                -1
+            )
+
+            self.sum_cl_idx_1 = (
+                torch.sparse.mm(
+                    self.general_matrix,
+                    torch.exp(torch.clamp(temporary_beta, max=self.clamp)),
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+
+            self.sum_cl_idx_2 = (
+                torch.sparse.mm(
+                    self.general_matrix,
+                    torch.exp(torch.clamp(temporary_gamma, max=self.clamp)),
+                )
+                .transpose(1, 0)
+                .contiguous()
+            )
+            self.trail_mask = torch.arange(
+                self.k_distance_sub11.shape[0]
+            ).repeat_interleave(self.final_idx[0].shape[0]) * (self.final_idx.max() + 1)
+            self.final_final_idx = (
+                self.final_idx.repeat(1, self.k_distance_sub11.shape[0])
+                + self.trail_mask
+            )
+
+            theta_approx_up = torch.mm(
+                self.sum_cl_idx_1.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx,
+                        ij_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_2.view(-1, 1),
+                    )
+                ),
+            ).sum()
+            theta_approx_low = torch.mm(
+                self.sum_cl_idx_2.view(1, -1),
+                (
+                    torch_sparse.spmm(
+                        self.final_final_idx[[1, 0]],
+                        ji_centroids,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.k_distance_sub11.shape[0] * self.total_K,
+                        self.sum_cl_idx_1.view(-1, 1),
+                    )
+                ),
+            ).sum()
+
+        # calculate approximation
+        theta_approx = theta_approx_up + theta_approx_low
+
+        return theta_approx
+
 
     # ---------------------------
     # Likelihood computation

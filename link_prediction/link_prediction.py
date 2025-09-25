@@ -195,47 +195,268 @@ class LinkPrediction(GraphBase):
         gamma=None,
     ):
         """
-        Calculate link prediction evaluation metrics:
-        Mean Rank (MR), Mean Reciprocal Rank (MRR), Hits@1, Hits@3, Hits@10.
-
+        Compute ranking metrics: MR, MRR, Hits@1, Hits@3, Hits
+        Parameters
+        ----------
+        train_samples : list
+            List of training samples (triples).
+        train_labels : list
+            List of training labels (True/False).   
+        test_samples : list
+            List of test samples (triples).
+        test_labels : list
+            List of test labels (True/False).
+        embedding_entity : torch.Tensor
+            Entity embeddings.
+        embedding_relation : torch.Tensor, optional
+            Relation embeddings.
+        embedding_V : torch.Tensor, optional
+            V embeddings for specialized models.
+        embedding_Q : torch.Tensor, optional
+            Q embeddings for specialized models.
+        beta : torch.Tensor, optional
+            Beta matrix for random effects.        
+        gamma : torch.Tensor, optional
+            Gamma matrix for random effects.
         Returns
         -------
         tuple
             mr, mrr, hits1, hits3, hits10
         """
-        # Collect positive samples
-        pos_test_samples = [test_samples[i] for i, label in enumerate(test_labels) if label]
-        pos_train_samples = [train_samples[i] for i, label in enumerate(train_labels) if label]
 
-        rank1 = []
-        rank2 = []
+        
+        # Calculate the metrics of our model
+        pos_test_samples = [
+            test_samples[i] for i in range(len(test_labels)) if test_labels[i]
+        ]
+        pos_train_samples = [
+            train_samples[i]
+            for i in range(len(train_labels))
+            if train_labels[i]
+        ]
+        rank1 = list()
+        rank2 = list()
         size = embedding_entity.shape[0]
-
-        # Iterate over positive test samples
+        # Calculate the metrics of our model
         for sample in pos_test_samples:
-            # Determine candidate objects and subjects for ranking
-            pos_train_subject = [x[0] for x in pos_train_samples if x[1] == sample[1] and x[2] == sample[2] and x[0] != sample[0]]
-            pos_train_object = [x[2] for x in pos_train_samples if x[0] == sample[0] and x[1] == sample[1] and x[2] != sample[2]]
+            pos_train_subject = [
+                x[0]
+                for x in pos_train_samples
+                if x[1] == sample[1] and x[2] == sample[2] and x[0] != sample[0]
+            ]
+            pos_train_object = [
+                x[2]
+                for x in pos_train_samples
+                if x[0] == sample[0] and x[1] == sample[1] and x[2] != sample[2]
+            ]
+            if embedding_relation is not None and embedding_V is not None:
+                entity = size * [sample[0]]
+                relation = size * [sample[1]]
+                entity_t = size * [sample[2]]
 
-            # Compute scores for (i,k,*) and (*,k,j)
-            val1, val2 = self.__extract_ranks_for_sample(
-                sample, size, pos_train_subject, pos_train_object, embedding_entity, embedding_relation, embedding_V, embedding_Q, beta, gamma
+                beta1 = beta[entity, relation]
+                gamma1 = gamma[:, sample[1]]
+
+                beta2 = beta[:, sample[1]]
+                gamma2 = gamma[entity_t, relation]
+
+                # Calculate the values for (i,k,*)
+                edges0 = torch.tensor(sample[0]).repeat(size)
+                edges2 = torch.tensor(sample[2]).repeat(size)
+                edges1 = torch.tensor(sample[1]).repeat(size)
+                edgesall = torch.tensor(list(range(size)))
+                zv1 = embedding_V[edges0, edges1, :]
+                zq1 = embedding_Q[edgesall, edges1, :]
+                val1 = (
+                    -(1 / 2) * (torch.square(torch.norm(zv1 - zq1, p=2, dim=1)))
+                    + gamma1
+                    + beta1
+                )
+
+                # Calculate the values for (*,k,j)
+                zv2 = embedding_V[edgesall, edges1, :]
+                zq2 = embedding_Q[edges2, edges1, :]
+                val2 = (
+                    -(1 / 2) * (torch.square(torch.norm(zv2 - zq2, p=2, dim=1)))
+                    + gamma2
+                    + beta2
+                )
+            else:
+                if beta is not None:
+                    entity = size * [sample[0]]
+                    relation = size * [sample[1]]
+                    entity_t = size * [sample[2]]
+
+                    beta1 = beta[entity, relation]
+                    gamma1 = gamma[:, sample[1]]
+
+                    beta2 = beta[:, sample[1]]
+                    gamma2 = gamma[entity_t, relation]
+
+                if embedding_V is None:
+                    # Calculate the values for (i,k,*)
+                    e = embedding_entity[sample[0]].repeat(size, 1)
+                    r = (
+                        embedding_relation[:, sample[1], :]
+                        .unsqueeze(1)
+                        .repeat(1, size, 1)
+                    )
+                    e_t = embedding_entity
+                    if beta is not None:
+                        val1 = (
+                            torch.matmul(
+                                torch.matmul(e.unsqueeze(1), r.permute(1, 0, 2)),
+                                e_t.unsqueeze(2),
+                            ).squeeze()
+                            + gamma1
+                            + beta1
+                        )
+                    else:
+                        val1 = torch.matmul(
+                            torch.matmul(e.unsqueeze(1), r.permute(1, 0, 2)),
+                            e_t.unsqueeze(2),
+                        ).squeeze()
+                    # Calculate the values for (*,k,j)
+                    e = embedding_entity
+                    e_t = embedding_entity[sample[2]].repeat(size, 1)
+
+                    if beta is not None:
+                        val2 = (
+                            torch.matmul(
+                                torch.matmul(e.unsqueeze(1), r.permute(1, 0, 2)),
+                                e_t.unsqueeze(2),
+                            ).squeeze()
+                            + gamma2
+                            + beta2
+                        )
+                    else:
+                        val2 = torch.matmul(
+                            torch.matmul(e.unsqueeze(1), r.permute(1, 0, 2)),
+                            e_t.unsqueeze(2),
+                        ).squeeze()
+                else:
+                    # Calculate the values for (i,k,*)
+                    z = embedding_entity[sample[0]].repeat(size, 1)
+                    q = embedding_Q[sample[1], :, :].unsqueeze(0).repeat(size, 1, 1)
+                    v = embedding_V[sample[1], :, :].unsqueeze(0).repeat(size, 1, 1)
+                    z_t = embedding_entity
+
+                    if beta is not None:
+                        val1 = (
+                            -(1 / 2)
+                            * (
+                                torch.square(
+                                    torch.norm(
+                                        torch.matmul(z.unsqueeze(1), v).squeeze(1)
+                                        - torch.matmul(z_t.unsqueeze(1), q).squeeze(1),
+                                        p=2,
+                                        dim=1,
+                                    )
+                                )
+                            )
+                            + gamma1
+                            + beta1
+                        )
+                    else:
+                        val1 = -(1 / 2) * (
+                            torch.square(
+                                torch.norm(
+                                    torch.matmul(z.unsqueeze(1), v).squeeze(1)
+                                    - torch.matmul(z_t.unsqueeze(1), q).squeeze(1),
+                                    p=2,
+                                    dim=1,
+                                )
+                            )
+                        )
+
+                    # Calculate the values for (*,k,j)
+                    z = embedding_entity
+                    z_t = embedding_entity[sample[2]].repeat(size, 1)
+
+                    if beta is not None:
+                        val2 = (
+                            -(1 / 2)
+                            * (
+                                torch.square(
+                                    torch.norm(
+                                        torch.matmul(z.unsqueeze(1), v).squeeze(1)
+                                        - torch.matmul(z_t.unsqueeze(1), q).squeeze(1),
+                                        p=2,
+                                        dim=1,
+                                    )
+                                )
+                            )
+                            + gamma2
+                            + beta2
+                        )
+                    else:
+                        val2 = -(1 / 2) * (
+                            torch.square(
+                                torch.norm(
+                                    torch.matmul(z.unsqueeze(1), v).squeeze(1)
+                                    - torch.matmul(z_t.unsqueeze(1), q).squeeze(1),
+                                    p=2,
+                                    dim=1,
+                                )
+                            )
+                        )
+
+            # Filter triplets
+            mask1 = torch.ones_like(val1, dtype=torch.bool)
+            mask1[pos_train_object] = False
+            val1 = val1[mask1]
+            mask2 = torch.ones_like(val2, dtype=torch.bool)
+            mask2[pos_train_subject] = False
+            val2 = val2[mask2]
+            count_list_sample2 = [x for x in pos_train_object if x < sample[2]]
+            count_below_sample2 = (
+                0 if not count_list_sample2 else len(count_list_sample2)
+            )
+            count_list_sample0 = [x for x in pos_train_subject if x < sample[0]]
+            count_below_sample0 = (
+                0 if not count_list_sample0 else len(count_list_sample0)
+            )
+            sample2, sample0 = (
+                sample[2] - count_below_sample2,
+                sample[0] - count_below_sample0,
             )
 
-            # Compute rank positions
-            count_below_sample2 = len([x for x in pos_train_object if x < sample[2]]) if pos_train_object else 0
-            count_below_sample0 = len([x for x in pos_train_subject if x < sample[0]]) if pos_train_subject else 0
-            rank1.append(int(torch.where(torch.argsort(val1, descending=True) == sample[2] - count_below_sample2)[0][0] + 1))
-            rank2.append(int(torch.where(torch.argsort(val2, descending=True) == sample[0] - count_below_sample0)[0][0] + 1))
+            # Calculate the ranks for (i,k,*) and for (*,k,j)
+            rank1.append(
+                int(
+                    torch.where(torch.argsort(val1, descending=True) == sample2)[0][0]
+                    + 1
+                )
+            )
+            rank2.append(
+                int(
+                    torch.where(torch.argsort(val2, descending=True) == sample0)[0][0]
+                    + 1
+                )
+            )
 
         rank1_tensor = torch.tensor(rank1, dtype=torch.float32)
         rank2_tensor = torch.tensor(rank2, dtype=torch.float32)
 
+        # Calculate mean rank
         mr = (torch.mean(rank1_tensor) + torch.mean(rank2_tensor)) / 2
+
+        # Calculate mean reciprocal rank
         mrr = (torch.mean(1 / rank1_tensor) + torch.mean(1 / rank2_tensor)) / 2
-        hits1 = (torch.mean((rank1_tensor <= 1).float()) + torch.mean((rank2_tensor <= 1).float())) / 2
-        hits3 = (torch.mean((rank1_tensor <= 3).float()) + torch.mean((rank2_tensor <= 3).float())) / 2
-        hits10 = (torch.mean((rank1_tensor <= 10).float()) + torch.mean((rank2_tensor <= 10).float())) / 2
+
+        # Calculate Hits@1, Hits@3, and Hits@10
+        hits1 = (
+            torch.mean((rank1_tensor <= 1).float())
+            + torch.mean((rank2_tensor <= 1).float())
+        ) / 2
+        hits3 = (
+            torch.mean((rank1_tensor <= 3).float())
+            + torch.mean((rank2_tensor <= 3).float())
+        ) / 2
+        hits10 = (
+            torch.mean((rank1_tensor <= 10).float())
+            + torch.mean((rank2_tensor <= 10).float())
+        ) / 2
 
         return mr.item(), mrr.item(), hits1.item(), hits3.item(), hits10.item()
 

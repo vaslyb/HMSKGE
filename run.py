@@ -208,12 +208,7 @@ def build_model(args, edges_train, edges_test, max_node, max_relation, dim=None,
             init_path=args.save_path,
             strategy=args.strategy,
             seed=args.seed + 1,
-            scheduler=args.scheduler,
-            tree_factor=args.tree_factor,
-            clamp=args.clamp,
-            lambda1=args.lambda1,
-            lambda2=args.lambda2,
-            regularization=args.regularization
+            scheduler=args.scheduler
         )
     else:
         return HMSKGE(
@@ -260,7 +255,6 @@ def process_train(args):
     model = build_model(args, edges_train, edges_test, max_node, max_relation)
 
     loss, _ = model.learn()
-    model.plot(loss, args.save_path)
     os.makedirs(args.save_path, exist_ok=True)
     with open(args.save_path + "/loss.pkl", "wb") as file:
         pickle.dump(loss, file)
@@ -303,7 +297,6 @@ def process_train_test(args):
     max_node, max_relation, edges_train, edges_test, _, _ = split_data(args)
     model = build_model(args, edges_train, edges_test, max_node, max_relation)
     loss, _ = model.learn()
-    model.plot(loss, args.save_path)
     os.makedirs(args.save_path, exist_ok=True)
     with open(args.save_path + "/loss.pkl", "wb") as file:
         pickle.dump(loss, file)
