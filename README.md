@@ -50,7 +50,6 @@ python run.py \
   --dim 16 \
   --epoch_num 500 \
   --likelihood HMSKGE \
-  --effects True \
   --lr 0.01 \
   --clamp 1 \
   train_test
