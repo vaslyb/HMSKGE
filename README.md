@@ -45,8 +45,8 @@ The repository contains the datasets used for training the HMSKGE model. Each da
 ### Training and testing HMSKGE
 ```bash
 python run.py \
-  --dataset ../data/kinships/ \
-  --save_path ../results/kinships/ \
+  --dataset ./data/kinships/ \
+  --save_path ./results/kinships/ \
   --dim 16 \
   --epoch_num 500 \
   --likelihood HMSKGE \
