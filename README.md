@@ -1,4 +1,4 @@
-# Hierarchically Metric Structured Knowledge Graph Embeddings (HMSKGE)
+# Hierarchically Metric Structured Knowledge Graph Embeddings
 
 Official implementation of **"Hierarchically Metric Structured Knowledge Graph Embeddings"**, accepted at Transactions on Machine Learning Research (TMLR). [[Paper]](https://openreview.net/forum?id=a2CrD4rkPx)
 
